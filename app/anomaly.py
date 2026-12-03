@@ -176,7 +176,7 @@ def analisar_eventos(db: Session):
         # VALIDA TIMESTAMP
         # ======================================
         try:
-            tempo_atual = datetime.fromisoformat(
+            tempo_atual = normalizar_timestamp(
                 evento.timestamp_evento
             )
 
