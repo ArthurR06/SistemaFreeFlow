@@ -894,6 +894,93 @@ def admin_logout(
     )
 
 # ==========================================
+# API ADMINISTRATIVA - CADASTROS DA CONCESSIONÁRIA
+# ==========================================
+
+def obter_concessionaria_admin(
+    request: Request,
+    db: Session,
+) -> models.Concessionaria:
+    concessionaria_id = request.session.get("concessionaria_ref_id")
+    if not concessionaria_id:
+        raise HTTPException(
+            status_code=403,
+            detail="A sessão não possui uma concessionária vinculada.",
+        )
+
+    concessionaria = (
+        db.query(models.Concessionaria)
+        .filter(
+            models.Concessionaria.id == concessionaria_id,
+            models.Concessionaria.ativa.is_(True),
+        )
+        .first()
+    )
+    if not concessionaria:
+        raise HTTPException(
+            status_code=403,
+            detail="A concessionária da sessão não está disponível.",
+        )
+    return concessionaria
+
+
+@app.get(
+    "/admin/api/concessionaria",
+    response_model=schemas.ConcessionariaResponse,
+)
+def api_obter_concessionaria(
+    request: Request,
+    _admin: None = Depends(exigir_admin),
+    db: Session = Depends(get_db),
+):
+    return obter_concessionaria_admin(request, db)
+
+
+@app.get(
+    "/admin/api/pontos-captura",
+    response_model=list[schemas.PontoCapturaResponse],
+)
+def api_listar_pontos_captura(
+    request: Request,
+    _admin: None = Depends(exigir_admin),
+    db: Session = Depends(get_db),
+):
+    concessionaria = obter_concessionaria_admin(request, db)
+    return crud.listar_pontos_captura(
+        db,
+        concessionaria_id=concessionaria.id,
+        somente_ativos=False,
+    )
+
+
+@app.post(
+    "/admin/api/pontos-captura",
+    response_model=schemas.PontoCapturaResponse,
+    status_code=201,
+)
+def api_criar_ponto_captura(
+    dados: schemas.PontoCapturaCreate,
+    request: Request,
+    _admin: None = Depends(exigir_admin),
+    db: Session = Depends(get_db),
+):
+    concessionaria = obter_concessionaria_admin(request, db)
+
+    # O vínculo é validado contra a sessão; um administrador não pode
+    # cadastrar pontos em nome de outra concessionária.
+    if dados.concessionaria_id != concessionaria.id:
+        raise HTTPException(
+            status_code=403,
+            detail="Não é permitido cadastrar pontos para outra concessionária.",
+        )
+
+    try:
+        return crud.criar_ponto_captura(db, dados)
+    except ValueError as erro:
+        raise HTTPException(status_code=409, detail=str(erro)) from erro
+
+
+# ==========================================
 # PÁGINA DE COBRANÇAS
 # ==========================================
 
