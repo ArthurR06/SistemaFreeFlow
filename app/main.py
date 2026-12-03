@@ -193,6 +193,23 @@ def identidade_concessionaria(request: Request, db: Session) -> dict:
     }
 
 
+def pontos_captura_ids_concessionaria(
+    db: Session,
+    concessionaria_id: int | None,
+) -> list[int]:
+    if not concessionaria_id:
+        return []
+    # Inclui pontos inativos para preservar o vínculo do histórico do tenant.
+    return [
+        ponto.id
+        for ponto in (
+            db.query(models.PontoCaptura)
+            .filter(models.PontoCaptura.concessionaria_id == concessionaria_id)
+            .all()
+        )
+    ]
+
+
 def pontos_captura_ids_sessao(request: Request, db: Session) -> list[int]:
     concessionaria_id = request.session.get("concessionaria_ref_id")
     if not concessionaria_id:
@@ -584,8 +601,18 @@ def criar_evento(
     # 2. ANALISA IMEDIATAMENTE
     # ======================================
 
+    ponto_evento = (
+        db.query(models.PontoCaptura)
+        .filter(models.PontoCaptura.id == novo_evento.ponto_captura_id)
+        .first()
+    )
+    ids_pontos_tenant = pontos_captura_ids_concessionaria(
+        db,
+        ponto_evento.concessionaria_id if ponto_evento else None,
+    )
     anomaly.analisar_eventos(
-        db
+        db,
+        ponto_captura_ids=ids_pontos_tenant,
     )
 
     db.refresh(
@@ -680,12 +707,18 @@ def criar_evento(
 
 @app.post("/analisar")
 def analisar(
+    request: Request,
     _admin: None = Depends(exigir_admin),
     db: Session = Depends(get_db)
 ):
-
+    identidade = identidade_concessionaria(request, db)
+    ids_pontos_tenant = pontos_captura_ids_concessionaria(
+        db,
+        identidade["concessionaria_ref_id"],
+    )
     anomaly.analisar_eventos(
-        db
+        db,
+        ponto_captura_ids=ids_pontos_tenant,
     )
 
     return {
@@ -705,12 +738,18 @@ def analisar(
     ]
 )
 def listar_eventos(
+    request: Request,
     _admin: None = Depends(exigir_admin),
     db: Session = Depends(get_db)
 ):
-
+    identidade = identidade_concessionaria(request, db)
+    ids_pontos_tenant = pontos_captura_ids_concessionaria(
+        db,
+        identidade["concessionaria_ref_id"],
+    )
     return crud.listar_eventos(
-        db
+        db,
+        ponto_captura_ids=ids_pontos_tenant,
     )
 
 
