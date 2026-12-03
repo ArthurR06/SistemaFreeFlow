@@ -24,7 +24,6 @@ from app.database import get_db
 from app import schemas, crud, anomaly, models
 
 from app.config import (
-    VALOR_PASSAGEM,
     TEMPO_DUPLICIDADE,
     TEMPO_SEM_DADOS_ALERTA,
     REFRESH_SEGUNDOS,
@@ -32,8 +31,6 @@ from app.config import (
     ESP32_API_KEY,
     COOKIE_SECURE,
     BASE_DIR,
-    CONCESSIONARIAS_ADMIN,
-    valor_passagem_por_faixa,
 )
 
 
@@ -155,92 +152,49 @@ pagamento_serializer = URLSafeTimedSerializer(
 )
 
 
-def configuracao_concessionaria(
-    concessionaria_id: str = "",
-    usuario: str = "",
-    faixas: list[int] | None = None,
-) -> dict:
-    concessionaria_id = str(concessionaria_id or "").casefold()
-    usuario = str(usuario or "").casefold()
-    faixas = {int(faixa) for faixa in (faixas or [])}
-
-    aliases = {
-        "a": "A",
-        "1": "A",
-        "concessionaria_a": "A",
-        "conectavia": "A",
-        "b": "B",
-        "2": "B",
-        "concessionaria_b": "B",
-        "rotalink": "B",
-    }
-    id_canonico = aliases.get(usuario) or aliases.get(concessionaria_id)
-    if id_canonico:
-        return next(
-            (
-                dados
-                for dados in CONCESSIONARIAS_ADMIN.values()
-                if dados["id"] == id_canonico
-            ),
-            {},
-        )
-
-    configuracao = next(
-        (
-            dados
-            for usuario_configurado, dados in CONCESSIONARIAS_ADMIN.items()
-            if (
-                str(dados["id"]).casefold() == concessionaria_id
-                or str(usuario_configurado).casefold() == concessionaria_id
-                or str(usuario_configurado).casefold() == usuario
-            )
-        ),
-        None,
+def identidade_concessionaria(request: Request, db: Session) -> dict:
+    concessionaria_id = request.session.get("concessionaria_ref_id")
+    concessionaria = (
+        db.query(models.Concessionaria)
+        .filter(models.Concessionaria.id == concessionaria_id)
+        .first()
+        if concessionaria_id
+        else None
     )
-    if configuracao:
-        return configuracao
-
-    return next(
-        (
-            dados
-            for dados in CONCESSIONARIAS_ADMIN.values()
-            if faixas.intersection(dados["faixas"])
-        ),
-        {},
-    )
-
-
-def identidade_concessionaria(request: Request) -> dict:
-    concessionaria_id = request.session.get("concessionaria_id", "")
-    configuracao = configuracao_concessionaria(
-        concessionaria_id=concessionaria_id,
-        faixas=request.session.get("faixas_permitidas", []),
-    )
+    if not concessionaria or not concessionaria.ativa:
+        return {
+            "concessionaria_ref_id": None,
+            "concessionaria_id": "",
+            "concessionaria_nome": "Concessionária",
+            "concessionaria_sigla": "FF",
+            "concessionaria_logo_url": "",
+            "valor_padrao": 0.0,
+        }
     return {
-        "concessionaria_id": concessionaria_id,
-        "concessionaria_nome": configuracao.get(
-            "nome",
-            request.session.get("concessionaria_nome", "Concessionária"),
-        ),
-        "concessionaria_sigla": configuracao.get("sigla", "FF"),
-        "concessionaria_logo_url": configuracao.get("logo_url", ""),
+        "concessionaria_ref_id": concessionaria.id,
+        "concessionaria_id": concessionaria.codigo,
+        "concessionaria_nome": concessionaria.nome,
+        "concessionaria_sigla": concessionaria.sigla,
+        "concessionaria_logo_url": concessionaria.logo_url or "",
+        "valor_padrao": float(concessionaria.valor_padrao),
     }
 
 
-def concessionaria_por_faixa(faixa: int) -> dict:
-    return next(
-        (
-            dados
-            for dados in CONCESSIONARIAS_ADMIN.values()
-            if faixa in dados["faixas"]
-        ),
-        {
-            "id": "",
-            "nome": "Concessionária",
-            "sigla": "FF",
-            "logo_url": "",
-        },
-    )
+def pontos_captura_ids_sessao(request: Request, db: Session) -> list[int]:
+    concessionaria_id = request.session.get("concessionaria_ref_id")
+    if not concessionaria_id:
+        return []
+    return [
+        ponto.id
+        for ponto in (
+            db.query(models.PontoCaptura)
+            .filter(
+                models.PontoCaptura.concessionaria_id == concessionaria_id,
+                models.PontoCaptura.ativo.is_(True),
+            )
+            .all()
+        )
+    ]
 
 
 def carregar_token_pagamento(token: str) -> dict:
@@ -592,10 +546,10 @@ def criar_evento(
     # 1. SALVA A PASSAGEM
     # ======================================
 
-    novo_evento = crud.criar_evento(
-        db,
-        evento
-    )
+    try:
+        novo_evento = crud.criar_evento(db, evento)
+    except LookupError as erro:
+        raise HTTPException(status_code=422, detail=str(erro)) from erro
 
 
     # ======================================
@@ -741,7 +695,8 @@ def listar_eventos(
     response_class=HTMLResponse
 )
 def dashboard(
-    request: Request
+    request: Request,
+    db: Session = Depends(get_db),
 ):
 
     if not request.session.get(
@@ -755,7 +710,7 @@ def dashboard(
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
-        context=identidade_concessionaria(request),
+        context=identidade_concessionaria(request, db),
     )
 
 # ==========================================
@@ -840,28 +795,24 @@ async def admin_login(
             motivo="autenticado",
         )
 
+        concessionaria = credencial.concessionaria
+        if not concessionaria or not concessionaria.ativa:
+            raise HTTPException(
+                status_code=403,
+                detail="A concessionária vinculada ao usuário está inativa.",
+            )
+
+        pontos = crud.listar_pontos_captura(
+            db,
+            concessionaria_id=concessionaria.id,
+        )
+        faixas_permitidas = sorted({ponto.faixa for ponto in pontos})
+
         request.session["admin_logado"] = True
-
-        faixas_permitidas = crud.obter_faixas_usuario_concessionaria(
-            credencial
-        )
-        configuracao = configuracao_concessionaria(
-            concessionaria_id=credencial.concessionaria_id,
-            usuario=usuario,
-            faixas=faixas_permitidas,
-        )
-
-        request.session[
-            "concessionaria_id"
-        ] = configuracao.get("id", credencial.concessionaria_id)
-
-        request.session[
-            "concessionaria_nome"
-        ] = configuracao.get("nome", credencial.concessionaria_nome)
-
-        request.session[
-            "faixas_permitidas"
-        ] = configuracao.get("faixas", faixas_permitidas)
+        request.session["concessionaria_ref_id"] = concessionaria.id
+        request.session["concessionaria_id"] = concessionaria.codigo
+        request.session["concessionaria_nome"] = concessionaria.nome
+        request.session["faixas_permitidas"] = faixas_permitidas
 
         return RedirectResponse(
             url="/dashboard",
@@ -1618,13 +1569,19 @@ def consultar_portal(
             else "-"
         ),
 
-        "concessionaria": concessionaria_por_faixa(
-            cobranca.evento.faixa if cobranca.evento else 0
-        )["nome"],
+        "concessionaria": (
+            cobranca.evento.ponto_captura.concessionaria.nome
+            if cobranca.evento and cobranca.evento.ponto_captura
+            and cobranca.evento.ponto_captura.concessionaria
+            else "Concessionária"
+        ),
 
-        "concessionaria_logo": concessionaria_por_faixa(
-            cobranca.evento.faixa if cobranca.evento else 0
-        )["logo_url"],
+        "concessionaria_logo": (
+            cobranca.evento.ponto_captura.concessionaria.logo_url or ""
+            if cobranca.evento and cobranca.evento.ponto_captura
+            and cobranca.evento.ponto_captura.concessionaria
+            else ""
+        ),
 
         "valor": cobranca.valor,
 
@@ -1780,16 +1737,11 @@ def admin_cobrancas(
     # DADOS DA CONCESSIONÁRIA LOGADA
     # ======================================
 
-    identidade = identidade_concessionaria(request)
+    identidade = identidade_concessionaria(request, db)
     concessionaria_nome = identidade["concessionaria_nome"]
 
 
-    faixas_permitidas = (
-        request.session.get(
-            "faixas_permitidas",
-            []
-        )
-    )
+    pontos_ids = pontos_captura_ids_sessao(request, db)
 
     data_inicial_filtrada, data_final_filtrada = validar_periodo_filtro(
         data_inicial,
@@ -1817,9 +1769,7 @@ def admin_cobrancas(
         )
 
         .filter(
-            models.EventoPassagem.faixa.in_(
-                faixas_permitidas
-            ),
+            models.EventoPassagem.ponto_captura_id.in_(pontos_ids or [-1]),
             models.EventoPassagem.anomalia.is_(None),
         )
 
@@ -2158,13 +2108,8 @@ def dashboard_data(
             detail="Acesso não autorizado."
         )
 
-    # Faixas permitidas para a concessionária logada
-    faixas_permitidas = (
-        request.session.get(
-            "faixas_permitidas",
-            []
-        )
-    )
+    # Eventos vinculados aos pontos de captura da concessionária autenticada.
+    pontos_ids = pontos_captura_ids_sessao(request, db)
 
     data_inicial_filtrada, data_final_filtrada = validar_periodo_filtro(
         data_inicial,
@@ -2178,9 +2123,7 @@ def dashboard_data(
             models.EventoPassagem
         )
         .filter(
-            models.EventoPassagem.faixa.in_(
-                faixas_permitidas
-            )
+            models.EventoPassagem.ponto_captura_id.in_(pontos_ids or [-1])
         )
     )
 
@@ -2427,12 +2370,17 @@ def dashboard_data(
             total_gerado,
 
 
-        "valor_por_passagem":
-            (
-                valor_passagem_por_faixa(faixas_permitidas[0])
-                if faixas_permitidas
-                else VALOR_PASSAGEM
-            ),
+        "valor_por_passagem": (
+            float(
+                db.query(models.Concessionaria.valor_padrao)
+                .filter(
+                    models.Concessionaria.id
+                    == request.session.get("concessionaria_ref_id")
+                )
+                .scalar()
+                or 0
+            )
+        ),
 
         "valor_a_receber_corrigido":
             total_gerado,
@@ -2601,15 +2549,10 @@ def exportar_csv(
 
 
     # ======================================
-    # FAIXAS DA CONCESSIONÁRIA
+    # PONTOS DE CAPTURA DA CONCESSIONÁRIA
     # ======================================
 
-    faixas_permitidas = (
-        request.session.get(
-            "faixas_permitidas",
-            []
-        )
-    )
+    pontos_ids = pontos_captura_ids_sessao(request, db)
 
     data_inicial_filtrada, data_final_filtrada = validar_periodo_filtro(
         data_inicial,
@@ -2622,9 +2565,7 @@ def exportar_csv(
             models.EventoPassagem
         )
         .filter(
-            models.EventoPassagem.faixa.in_(
-                faixas_permitidas
-            )
+            models.EventoPassagem.ponto_captura_id.in_(pontos_ids or [-1])
         )
     )
 
@@ -2697,7 +2638,11 @@ def exportar_csv(
             else evento.anomalia.replace("_", " ").title()
         )
 
-        concessionaria = concessionaria_por_faixa(evento.faixa)["nome"]
+        concessionaria = (
+            evento.ponto_captura.concessionaria.nome
+            if evento.ponto_captura and evento.ponto_captura.concessionaria
+            else "Concessionária"
+        )
 
         writer.writerow(
             [
