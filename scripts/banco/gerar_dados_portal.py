@@ -1,5 +1,5 @@
 from sqlalchemy.orm import sessionmaker
-from datetime import datetime, timedelta
+from datetime import datetime, timezone, timedelta
 
 from app.database import engine
 from app import models
@@ -121,8 +121,10 @@ try:
             evento = models.EventoPassagem(
                 id_veiculo=placa,
                 faixa=item["faixa"],
-                timestamp_evento=item["data"].isoformat(
-                    timespec="seconds"
+                timestamp_evento=(
+                    item["data"].replace(tzinfo=timezone.utc)
+                    if item["data"].tzinfo is None
+                    else item["data"].astimezone(timezone.utc)
                 ),
                 sensor_id=f"rfid_faixa_{item['faixa']}",
                 origem="teste_portal",
