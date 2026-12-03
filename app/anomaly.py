@@ -2,7 +2,8 @@ from sqlalchemy.orm import Session
 from app.models import EventoPassagem
 from app.config import TEMPO_DUPLICIDADE
 
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from time import perf_counter
 
@@ -21,6 +22,18 @@ print("")
 print("==============================")
 print("CARREGANDO MODELO DE IA")
 print("==============================")
+
+
+def normalizar_timestamp(valor: datetime | str) -> datetime:
+    """Converte horários legados ou aware para UTC, sem perder o fuso."""
+    timestamp = valor if isinstance(valor, datetime) else datetime.fromisoformat(valor)
+    if timestamp.tzinfo is None:
+        # Datetime objects vêm do banco e já representam UTC; strings sem offset
+        # são payloads legados do ESP32 no horário de Brasília.
+        fuso = timezone.utc if isinstance(valor, datetime) else ZoneInfo("America/Sao_Paulo")
+        timestamp = timestamp.replace(tzinfo=fuso)
+    return timestamp.astimezone(timezone.utc)
+
 
 MODELO_DUPLICIDADE = joblib.load(CAMINHO_MODELO_DUPLICIDADE)
 
@@ -81,13 +94,31 @@ def classificar_com_ia(
 # ==========================================
 # ANALISA EVENTOS
 # ==========================================
-def analisar_eventos(db: Session):
+def analisar_eventos(
+    db: Session,
+    ponto_captura_ids: list[int] | None = None,
+):
+    """Processa eventos e histórico apenas dos pontos de captura informados.
+
+    None mantém o modo global para tarefas internas explicitamente globais.
+    Uma lista vazia falha de forma segura e não processa nenhum evento.
+    """
+    if ponto_captura_ids is not None and not ponto_captura_ids:
+        return 0
 
     inicio_analise = perf_counter()
 
-    # Busca somente eventos ainda não processados
+    def consulta_eventos():
+        consulta = db.query(EventoPassagem)
+        if ponto_captura_ids is not None:
+            consulta = consulta.filter(
+                EventoPassagem.ponto_captura_id.in_(ponto_captura_ids)
+            )
+        return consulta
+
+    # Busca somente eventos ainda não processados no escopo autorizado.
     eventos = (
-        db.query(EventoPassagem)
+        consulta_eventos()
         .filter(EventoPassagem.processado == 0)
         .order_by(EventoPassagem.id.asc())
         .all()
@@ -107,7 +138,7 @@ def analisar_eventos(db: Session):
     veiculos_pendentes = {evento.id_veiculo for evento in eventos}
     for veiculo in veiculos_pendentes:
         historico = (
-            db.query(EventoPassagem)
+            consulta_eventos()
             .filter(
                 EventoPassagem.id_veiculo == veiculo,
                 EventoPassagem.processado == 1,
@@ -118,9 +149,7 @@ def analisar_eventos(db: Session):
 
         for evento_anterior in historico:
             try:
-                ultimo_evento_por_veiculo[veiculo] = datetime.fromisoformat(
-                    evento_anterior.timestamp_evento
-                )
+                ultimo_evento_por_veiculo[veiculo] = normalizar_timestamp(evento_anterior.timestamp_evento)
                 break
             except ValueError:
                 continue
@@ -129,7 +158,7 @@ def analisar_eventos(db: Session):
     # HISTÓRICO JÁ PROCESSADO
     # ==========================================
     historico = (
-        db.query(EventoPassagem)
+        consulta_eventos()
         .filter(EventoPassagem.processado == 1)
         .order_by(EventoPassagem.id.asc())
         .all()
@@ -138,9 +167,7 @@ def analisar_eventos(db: Session):
     for evento in historico:
 
         try:
-            timestamp = datetime.fromisoformat(
-                evento.timestamp_evento
-            )
+            timestamp = normalizar_timestamp(evento.timestamp_evento)
 
         except ValueError:
             continue
@@ -170,7 +197,7 @@ def analisar_eventos(db: Session):
         # VALIDA TIMESTAMP
         # ======================================
         try:
-            tempo_atual = datetime.fromisoformat(
+            tempo_atual = normalizar_timestamp(
                 evento.timestamp_evento
             )
 
@@ -275,6 +302,12 @@ def analisar_eventos(db: Session):
             ] = tempo_atual
 
         evento.processado = 1
+
+    # Registra quando a análise terminou para cada evento processado.
+    instante_processamento = datetime.now(timezone.utc)
+    for evento in eventos:
+        if evento.processado == 1 and evento.processado_em is None:
+            evento.processado_em = instante_processamento
 
     # ==========================================
     # SALVA ALTERAÇÕES

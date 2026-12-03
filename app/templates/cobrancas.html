@@ -1629,43 +1629,8 @@
     /* CONCESSIONÁRIA */
     /* ========================================= */
 
-    function nomeConcessionaria(
-        cobranca
-    ) {
-
-        if (
-            cobranca.concessionaria
-        ) {
-
-            return cobranca.concessionaria;
-
-        }
-
-
-        if (
-            Number(
-                cobranca.faixa
-            ) === 1
-        ) {
-
-            return "ConectaVia";
-
-        }
-
-
-        if (
-            Number(
-                cobranca.faixa
-            ) === 2
-        ) {
-
-            return "RotaLink";
-
-        }
-
-
-        return "Concessionária";
-
+    function nomeConcessionaria(cobranca) {
+        return cobranca.concessionaria || "Concessionária";
     }
 
 

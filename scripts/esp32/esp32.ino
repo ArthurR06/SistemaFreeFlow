@@ -127,18 +127,18 @@ String pegarTimestamp() {
   if (!getLocalTime(&timeinfo)) {
 
     Serial.println(
-      "ERRO: horario NTP indisponivel."
+      "ERRO: horario NTP indisponivel. Evento nao enviado."
     );
 
-    return "2026-01-01T00:00:00";
+    return "";
   }
 
-  char buffer[25];
+  char buffer[26];
 
   strftime(
     buffer,
     sizeof(buffer),
-    "%Y-%m-%dT%H:%M:%S",
+    "%Y-%m-%dT%H:%M:%SZ",
     &timeinfo
   );
 
@@ -258,6 +258,10 @@ void enviarEvento(String uid) {
   String timestamp =
     pegarTimestamp();
 
+  if (timestamp.length() == 0) {
+    Serial.println("Passagem cancelada: horario NTP indisponivel.");
+    return;
+  }
 
   String json = "{";
 
@@ -464,11 +468,11 @@ void setup() {
 
 
   // ========================================
-  // HORÁRIO BRASIL UTC-3
+  // UTC: os timestamps enviados à API são armazenados em UTC.
   // ========================================
 
   configTime(
-    -3 * 3600,
+    0,
     0,
     "pool.ntp.org",
     "time.nist.gov"

@@ -4,7 +4,7 @@ import tempfile
 import threading
 import time
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -38,6 +38,46 @@ class FluxosFreeFlowTest(unittest.TestCase):
     def setUpClass(cls):
         Base.metadata.create_all(bind=engine)
         with SessionLocal() as db:
+            concessionaria_a = models.Concessionaria(
+                codigo="A",
+                nome="ConectaVia",
+                sigla="CV",
+                logo_url="/static/logos/conectavia-simbolo.png",
+                valor_padrao=5.00,
+                ativa=True,
+            )
+            concessionaria_b = models.Concessionaria(
+                codigo="B",
+                nome="RotaLink",
+                sigla="RL",
+                logo_url="/static/logos/rotalink-simbolo.png",
+                valor_padrao=7.50,
+                ativa=True,
+            )
+            db.add_all([concessionaria_a, concessionaria_b])
+            db.flush()
+            cls.conectavia_id = concessionaria_a.id
+            cls.rotalink_id = concessionaria_b.id
+
+            ponto_conectavia = models.PontoCaptura(
+                codigo="CV-FAIXA-1",
+                faixa=1,
+                sensor_id="rfid_faixa_1",
+                concessionaria_id=concessionaria_a.id,
+                ativo=True,
+            )
+            ponto_rotalink = models.PontoCaptura(
+                codigo="RL-FAIXA-2",
+                faixa=2,
+                sensor_id="rfid_faixa_2",
+                concessionaria_id=concessionaria_b.id,
+                ativo=True,
+            )
+            db.add_all([ponto_conectavia, ponto_rotalink])
+            db.flush()
+            cls.ponto_conectavia_id = ponto_conectavia.id
+            cls.ponto_rotalink_id = ponto_rotalink.id
+
             proprietario = models.Proprietario(
                 nome="Cliente Teste",
                 cpf="12345678901",
@@ -70,7 +110,11 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 evento = models.EventoPassagem(
                     id_veiculo=veiculo.placa,
                     faixa=faixa,
-                    timestamp_evento=datetime.now().isoformat(timespec="seconds"),
+                    timestamp_evento=datetime.now(timezone.utc),
+                    ponto_captura_id=(
+                        cls.ponto_conectavia_id if faixa == 1
+                        else cls.ponto_rotalink_id
+                    ),
                     valor=valor,
                     processado=1,
                 )
@@ -88,7 +132,8 @@ class FluxosFreeFlowTest(unittest.TestCase):
             evento_bloqueado = models.EventoPassagem(
                 id_veiculo=veiculo.placa,
                 faixa=1,
-                timestamp_evento=datetime.now().isoformat(timespec="seconds"),
+                timestamp_evento=datetime.now(timezone.utc),
+                ponto_captura_id=cls.ponto_conectavia_id,
                 valor=5.0,
                 processado=1,
                 anomalia="duplicidade",
@@ -109,6 +154,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 models.UsuarioConcessionaria(
                     usuario="conectavia",
                     senha_hash=gerar_hash_senha("senha-teste-conectavia"),
+                    concessionaria_ref_id=concessionaria_a.id,
                     concessionaria_id="A",
                     concessionaria_nome="ConectaVia",
                     faixas_permitidas="1",
@@ -120,6 +166,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 models.UsuarioConcessionaria(
                     usuario="rotalink",
                     senha_hash=gerar_hash_senha("senha-teste-rotalink"),
+                    concessionaria_ref_id=concessionaria_b.id,
                     concessionaria_id="B",
                     concessionaria_nome="RotaLink",
                     faixas_permitidas="2",
@@ -253,7 +300,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 "id_veiculo": "IA30DUP",
                 "faixa": 1,
                 "timestamp_evento": "2026-09-23T14:00:00",
-                "sensor_id": "sensor-teste-ia",
+                "sensor_id": "rfid_faixa_1",
                 "origem": "teste-automatizado",
             },
             timeout=5,
@@ -268,7 +315,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 "id_veiculo": "IA30DUP",
                 "faixa": 1,
                 "timestamp_evento": "2026-09-23T14:00:29",
-                "sensor_id": "sensor-teste-ia",
+                "sensor_id": "rfid_faixa_1",
                 "origem": "teste-automatizado",
             },
             timeout=5,
@@ -283,7 +330,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 "id_veiculo": "IA30DUP",
                 "faixa": 1,
                 "timestamp_evento": "2026-09-23T14:00:59",
-                "sensor_id": "sensor-teste-ia",
+                "sensor_id": "rfid_faixa_1",
                 "origem": "teste-automatizado",
             },
             timeout=5,
@@ -325,7 +372,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 "id_veiculo": "IAANOM1",
                 "faixa": 2,
                 "timestamp_evento": "2026-09-23T01:58:00",
-                "sensor_id": "sensor-teste-ia",
+                "sensor_id": "rfid_faixa_2",
                 "origem": "teste-automatizado",
             },
             timeout=5,
@@ -340,7 +387,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 "id_veiculo": "IAANOM1",
                 "faixa": 2,
                 "timestamp_evento": "2026-09-23T02:00:00",
-                "sensor_id": "sensor-teste-ia",
+                "sensor_id": "rfid_faixa_2",
                 "origem": "teste-automatizado",
             },
             timeout=5,
@@ -624,6 +671,142 @@ class FluxosFreeFlowTest(unittest.TestCase):
         )
         self.assertEqual(login.status_code, 303)
 
+        # As rotas administrativas exigem autenticação.
+        sem_sessao = requests.get(
+            f"{self.base_url}/admin/api/pontos-captura",
+            timeout=5,
+        )
+        self.assertEqual(sem_sessao.status_code, 401)
+
+        eventos_sem_sessao = requests.get(
+            f"{self.base_url}/eventos",
+            timeout=5,
+        )
+        self.assertEqual(eventos_sem_sessao.status_code, 401)
+
+        analisar_sem_sessao = requests.post(
+            f"{self.base_url}/analisar",
+            timeout=5,
+        )
+        self.assertEqual(analisar_sem_sessao.status_code, 401)
+
+        concessionaria_api = sessao.get(
+            f"{self.base_url}/admin/api/concessionaria",
+            timeout=5,
+        )
+        self.assertEqual(concessionaria_api.status_code, 200)
+        self.assertEqual(concessionaria_api.json()["codigo"], "A")
+
+        pontos_api = sessao.get(
+            f"{self.base_url}/admin/api/pontos-captura",
+            timeout=5,
+        )
+        self.assertEqual(pontos_api.status_code, 200)
+        self.assertEqual(
+            {ponto["codigo"] for ponto in pontos_api.json()},
+            {"CV-FAIXA-1"},
+        )
+
+        ponto_criado = sessao.post(
+            f"{self.base_url}/admin/api/pontos-captura",
+            json={
+                "codigo": "CV-API-TESTE-01",
+                "faixa": 1,
+                "sensor_id": "sensor-api-teste-01",
+                "concessionaria_id": self.conectavia_id,
+                "ativo": True,
+            },
+            timeout=5,
+        )
+        self.assertEqual(ponto_criado.status_code, 201)
+        self.assertEqual(ponto_criado.json()["concessionaria_id"], self.conectavia_id)
+
+        ponto_outra_concessionaria = sessao.post(
+            f"{self.base_url}/admin/api/pontos-captura",
+            json={
+                "codigo": "RL-API-TESTE-NEGADO",
+                "faixa": 2,
+                "sensor_id": "sensor-api-teste-02",
+                "concessionaria_id": self.rotalink_id,
+                "ativo": True,
+            },
+            timeout=5,
+        )
+        self.assertEqual(ponto_outra_concessionaria.status_code, 403)
+
+        # A segunda concessionária também deve enxergar somente seus próprios pontos.
+        sessao_rotalink = requests.Session()
+        login_rotalink = sessao_rotalink.post(
+            f"{self.base_url}/admin/login",
+            data={"usuario": "rotalink", "senha": "senha-teste-rotalink"},
+            allow_redirects=False,
+            timeout=5,
+        )
+        self.assertEqual(login_rotalink.status_code, 303)
+
+        concessionaria_rotalink_api = sessao_rotalink.get(
+            f"{self.base_url}/admin/api/concessionaria",
+            timeout=5,
+        )
+        self.assertEqual(concessionaria_rotalink_api.status_code, 200)
+        self.assertEqual(concessionaria_rotalink_api.json()["codigo"], "B")
+
+        pontos_rotalink_api = sessao_rotalink.get(
+            f"{self.base_url}/admin/api/pontos-captura",
+            timeout=5,
+        )
+        self.assertEqual(pontos_rotalink_api.status_code, 200)
+        self.assertEqual(
+            {ponto["codigo"] for ponto in pontos_rotalink_api.json()},
+            {"RL-FAIXA-2"},
+        )
+
+        # O dashboard e o CSV também devem respeitar o tenant autenticado.
+        dashboard_conectavia = sessao.get(
+            f"{self.base_url}/dashboard-data", timeout=5
+        )
+        self.assertEqual(dashboard_conectavia.status_code, 200)
+        self.assertEqual(
+            {evento["faixa"] for evento in dashboard_conectavia.json()["eventos"]},
+            {1},
+        )
+        csv_conectavia = sessao.get(
+            f"{self.base_url}/exportar-csv", timeout=5
+        )
+        self.assertEqual(csv_conectavia.status_code, 200)
+        self.assertIn("ConectaVia", csv_conectavia.text)
+        self.assertNotIn("RotaLink", csv_conectavia.text)
+
+        dashboard_rotalink = sessao_rotalink.get(
+            f"{self.base_url}/dashboard-data", timeout=5
+        )
+        self.assertEqual(dashboard_rotalink.status_code, 200)
+        self.assertEqual(
+            {evento["faixa"] for evento in dashboard_rotalink.json()["eventos"]},
+            {2},
+        )
+        csv_rotalink = sessao_rotalink.get(
+            f"{self.base_url}/exportar-csv", timeout=5
+        )
+        self.assertEqual(csv_rotalink.status_code, 200)
+        self.assertIn("RotaLink", csv_rotalink.text)
+        self.assertNotIn("ConectaVia", csv_rotalink.text)
+
+        # A tela de recebíveis deve consolidar apenas os valores do tenant.
+        recebiveis_conectavia = sessao.get(
+            f"{self.base_url}/admin/cobrancas", timeout=5
+        )
+        self.assertEqual(recebiveis_conectavia.status_code, 200)
+        self.assertIn("R$ 5,00", recebiveis_conectavia.text)
+        self.assertNotIn("R$ 7,50", recebiveis_conectavia.text)
+
+        recebiveis_rotalink = sessao_rotalink.get(
+            f"{self.base_url}/admin/cobrancas", timeout=5
+        )
+        self.assertEqual(recebiveis_rotalink.status_code, 200)
+        self.assertIn("R$ 7,50", recebiveis_rotalink.text)
+        self.assertNotIn("R$ 5,00", recebiveis_rotalink.text)
+
         login_invalido = requests.post(
             f"{self.base_url}/admin/login",
             data={"usuario": "ConectaVia", "senha": "senha-incorreta"},
@@ -681,7 +864,8 @@ class FluxosFreeFlowTest(unittest.TestCase):
                     models.EventoPassagem(
                         id_veiculo=id_veiculo,
                         faixa=1,
-                        timestamp_evento=timestamp_evento,
+                        timestamp_evento=datetime.fromisoformat(timestamp_evento),
+                        ponto_captura_id=self.ponto_conectavia_id,
                         valor=5.0,
                         processado=1,
                     )
@@ -773,6 +957,50 @@ class FluxosFreeFlowTest(unittest.TestCase):
         passagens_b = sessao_b.get(f"{self.base_url}/dashboard", timeout=5)
         self.assertIn("RotaLink", passagens_b.text)
         self.assertIn("/static/logos/rotalink-simbolo.png", passagens_b.text)
+
+        # A listagem administrativa não pode expor eventos de outro tenant.
+        eventos_conectavia = sessao.get(f"{self.base_url}/eventos", timeout=5)
+        eventos_rotalink = sessao_b.get(f"{self.base_url}/eventos", timeout=5)
+        self.assertEqual(eventos_conectavia.status_code, 200)
+        self.assertEqual(eventos_rotalink.status_code, 200)
+        self.assertTrue(all(item["faixa"] == 1 for item in eventos_conectavia.json()))
+        self.assertTrue(all(item["faixa"] == 2 for item in eventos_rotalink.json()))
+
+        # A análise manual deve processar somente os eventos do tenant autenticado.
+        with SessionLocal() as db:
+            pendente_a = models.EventoPassagem(
+                id_veiculo="PENDENTE-A",
+                faixa=1,
+                timestamp_evento=datetime.now(timezone.utc),
+                ponto_captura_id=self.ponto_conectavia_id,
+                valor=5.0,
+                processado=0,
+            )
+            pendente_b = models.EventoPassagem(
+                id_veiculo="PENDENTE-B",
+                faixa=2,
+                timestamp_evento=datetime.now(timezone.utc),
+                ponto_captura_id=self.ponto_rotalink_id,
+                valor=7.5,
+                processado=0,
+            )
+            db.add_all([pendente_a, pendente_b])
+            db.commit()
+            id_pendente_a, id_pendente_b = pendente_a.id, pendente_b.id
+
+        analise_a = sessao.post(f"{self.base_url}/analisar", timeout=5)
+        self.assertEqual(analise_a.status_code, 200)
+        with SessionLocal() as db:
+            estado_a = db.query(models.EventoPassagem).filter_by(id=id_pendente_a).one()
+            estado_b = db.query(models.EventoPassagem).filter_by(id=id_pendente_b).one()
+            self.assertEqual(estado_a.processado, 1)
+            self.assertEqual(estado_b.processado, 0)
+
+        analise_b = sessao_b.post(f"{self.base_url}/analisar", timeout=5)
+        self.assertEqual(analise_b.status_code, 200)
+        with SessionLocal() as db:
+            estado_b = db.query(models.EventoPassagem).filter_by(id=id_pendente_b).one()
+            self.assertEqual(estado_b.processado, 1)
 
 
 if __name__ == "__main__":

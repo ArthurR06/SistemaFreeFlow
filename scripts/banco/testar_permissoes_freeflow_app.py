@@ -15,9 +15,12 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 TABLES = (
     "proprietarios",
     "veiculos",
+    "concessionarias",
+    "pontos_captura",
     "eventos_passagem",
     "cobrancas",
     "usuarios_concessionarias",
+    "logs_acesso",
 )
 
 
@@ -90,7 +93,7 @@ def assert_metadata() -> None:
 
         print("PASS  atributos: sem SUPERUSER, CREATEDB, CREATEROLE ou BYPASSRLS")
         print("PASS  ownership: nao e dono das tabelas e todas estao com RLS")
-        print("PASS  grants: sem CREATE no schema e sem DELETE nas cinco tabelas")
+        print("PASS  grants: sem CREATE no schema e sem DELETE nas oito tabelas")
     finally:
         connection.rollback()
         connection.close()

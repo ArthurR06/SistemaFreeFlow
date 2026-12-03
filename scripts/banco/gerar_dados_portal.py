@@ -1,5 +1,5 @@
 from sqlalchemy.orm import sessionmaker
-from datetime import datetime, timedelta
+from datetime import datetime, timezone, timedelta
 
 from app.database import engine
 from app import models
@@ -96,7 +96,7 @@ try:
 
     if cobrancas_existentes == 0:
 
-        agora = datetime.now()
+        agora = datetime.now(timezone.utc)
 
         dados = [
             {
@@ -121,13 +121,16 @@ try:
             evento = models.EventoPassagem(
                 id_veiculo=placa,
                 faixa=item["faixa"],
-                timestamp_evento=item["data"].isoformat(
-                    timespec="seconds"
+                timestamp_evento=(
+                    item["data"].replace(tzinfo=timezone.utc)
+                    if item["data"].tzinfo is None
+                    else item["data"].astimezone(timezone.utc)
                 ),
                 sensor_id=f"rfid_faixa_{item['faixa']}",
                 origem="teste_portal",
                 valor=5.0,
                 processado=1,
+                processado_em=datetime.now(timezone.utc),
                 anomalia=None
             )
 
