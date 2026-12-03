@@ -71,6 +71,14 @@ jobs:
             id integer PRIMARY KEY,
             timestamp_evento text NOT NULL
           );
+          CREATE TABLE public.concessionarias (
+            id bigint PRIMARY KEY
+          );
+          CREATE TABLE public.usuarios_concessionarias (
+            id bigint PRIMARY KEY,
+            concessionaria_ref_id bigint NOT NULL
+              REFERENCES public.concessionarias(id)
+          );
           INSERT INTO public.eventos_passagem (id, timestamp_evento) VALUES
             (1, '2026-08-25 12:00:00'),
             (2, '2026-08-25T15:00:00Z'),
@@ -85,6 +93,14 @@ jobs:
           # Segunda execução verifica a idempotência da migração.
           psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203190000_event_timestamps_timezone.sql
 
+      - name: Aplicar índice de concessionária
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203191000_index_usuarios_concessionarias_ref.sql
+          # Segunda execução verifica a idempotência do índice.
+          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203191000_index_usuarios_concessionarias_ref.sql
+
       - name: Conferir conversão, colunas e índices
         env:
           PGPASSWORD: postgres
@@ -98,6 +114,7 @@ jobs:
             tipo_timestamp text;
             colunas_novas integer;
             indices_criados integer;
+            indice_fk integer;
           BEGIN
             SELECT timestamp_evento INTO horario_1 FROM public.eventos_passagem WHERE id = 1;
             SELECT timestamp_evento INTO horario_2 FROM public.eventos_passagem WHERE id = 2;
@@ -144,6 +161,17 @@ jobs:
 
             IF indices_criados <> 2 THEN
               RAISE EXCEPTION 'Índices temporais não foram criados corretamente';
+            END IF;
+
+            SELECT count(*) INTO indice_fk
+            FROM pg_indexes
+            WHERE schemaname = 'public'
+              AND tablename = 'usuarios_concessionarias'
+              AND indexname = 'usuarios_concessionarias_concessionaria_ref_id_idx'
+              AND indexdef LIKE '%(concessionaria_ref_id)%';
+
+            IF indice_fk <> 1 THEN
+              RAISE EXCEPTION 'Índice da FK concessionaria_ref_id não foi criado corretamente';
             END IF;
           END $$;
           SQL
