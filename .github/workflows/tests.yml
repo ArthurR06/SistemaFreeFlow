@@ -70,8 +70,18 @@ jobs:
           CREATE ROLE anon;
           CREATE ROLE authenticated;
           CREATE ROLE freeflow_backend;
+          CREATE TABLE public.proprietarios (
+            id bigint PRIMARY KEY
+          );
+          CREATE TABLE public.veiculos (
+            id bigint PRIMARY KEY,
+            uid_rfid text UNIQUE
+          );
+          INSERT INTO public.veiculos (id, uid_rfid)
+          VALUES (1, 'C32F314F'), (2, 'E301054F');
           CREATE TABLE public.eventos_passagem (
             id integer PRIMARY KEY,
+            id_veiculo text NOT NULL,
             timestamp_evento text NOT NULL
           );
           CREATE TABLE public.concessionarias (
@@ -101,10 +111,10 @@ jobs:
           VALUES (1, 'conectavia', 1, 'A', 'ConectaVia', '1');
           INSERT INTO public.logs_acesso (id, usuario_concessionaria_id, concessionaria_id)
           VALUES (1, 1, 'A'), (2, NULL, NULL);
-          INSERT INTO public.eventos_passagem (id, timestamp_evento) VALUES
-            (1, '2026-08-25 12:00:00'),
-            (2, '2026-08-25T15:00:00Z'),
-            (3, '2026-08-25T12:00:00-03:00');
+          INSERT INTO public.eventos_passagem (id, id_veiculo, timestamp_evento) VALUES
+            (1, 'C32F314F', '2026-08-25 12:00:00'),
+            (2, 'E301054F', '2026-08-25T15:00:00Z'),
+            (3, 'UID-NAO-CADASTRADO', '2026-08-25T12:00:00-03:00');
           SQL
 
       - name: Criar snapshot dos eventos históricos
@@ -135,6 +145,12 @@ jobs:
         run: |
           psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203185629_normalize_concessionaria_relations.sql
           psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203190000_finalize_concessionaria_normalization.sql
+
+      - name: Aplicar vínculo relacional dos eventos com veículos
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261204100000_evento_veiculo_fk.sql
 
       - name: Conferir conversão, colunas e índices
         env:
@@ -233,6 +249,23 @@ jobs:
                 AND column_name = 'concessionaria_id'
             ) THEN
               RAISE EXCEPTION 'Campo redundante permaneceu em logs_acesso';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'eventos_passagem'
+                AND column_name = 'veiculo_id'
+            ) THEN
+              RAISE EXCEPTION 'Coluna veiculo_id não foi criada em eventos_passagem';
+            END IF;
+
+            IF (SELECT veiculo_id FROM public.eventos_passagem WHERE id = 1) <> 1 THEN
+              RAISE EXCEPTION 'UID cadastrado não foi associado ao veículo';
+            END IF;
+
+            IF (SELECT veiculo_id FROM public.eventos_passagem WHERE id = 3) IS NOT NULL THEN
+              RAISE EXCEPTION 'UID não cadastrado deveria permanecer sem FK, preservando o evento';
             END IF;
 
             SELECT count(*) INTO eventos_backup
