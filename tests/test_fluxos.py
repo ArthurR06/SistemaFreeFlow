@@ -4,7 +4,7 @@ import tempfile
 import threading
 import time
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -106,7 +106,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 evento = models.EventoPassagem(
                     id_veiculo=veiculo.placa,
                     faixa=faixa,
-                    timestamp_evento=datetime.now().isoformat(timespec="seconds"),
+                    timestamp_evento=datetime.now(timezone.utc),
                     valor=valor,
                     processado=1,
                 )
