@@ -780,6 +780,21 @@ class FluxosFreeFlowTest(unittest.TestCase):
         self.assertIn("RotaLink", csv_rotalink.text)
         self.assertNotIn("ConectaVia", csv_rotalink.text)
 
+        # A tela de recebíveis deve consolidar apenas os valores do tenant.
+        recebiveis_conectavia = sessao.get(
+            f"{self.base_url}/admin/cobrancas", timeout=5
+        )
+        self.assertEqual(recebiveis_conectavia.status_code, 200)
+        self.assertIn("R$ 5,00", recebiveis_conectavia.text)
+        self.assertNotIn("R$ 7,50", recebiveis_conectavia.text)
+
+        recebiveis_rotalink = sessao_rotalink.get(
+            f"{self.base_url}/admin/cobrancas", timeout=5
+        )
+        self.assertEqual(recebiveis_rotalink.status_code, 200)
+        self.assertIn("R$ 7,50", recebiveis_rotalink.text)
+        self.assertNotIn("R$ 5,00", recebiveis_rotalink.text)
+
         login_invalido = requests.post(
             f"{self.base_url}/admin/login",
             data={"usuario": "ConectaVia", "senha": "senha-incorreta"},
