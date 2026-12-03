@@ -306,10 +306,23 @@ def criar_evento(db: Session, evento: schemas.EventoCreate):
             f"Nenhum ponto de captura ativo foi cadastrado para a faixa "
             f"{evento.faixa} e o sensor {evento.sensor_id or 'não informado'}."
         )
+    timestamp_evento = evento.timestamp_evento
+    if timestamp_evento is None:
+        raise LookupError(
+            "Horário da passagem não informado. O ESP32 deve sincronizar via NTP."
+        )
+    if timestamp_evento.tzinfo is None:
+        # Compatibilidade com clientes antigos que enviavam horário local de Brasília.
+        from zoneinfo import ZoneInfo
+        timestamp_evento = timestamp_evento.replace(
+            tzinfo=ZoneInfo("America/Sao_Paulo")
+        )
+
     db_evento = models.EventoPassagem(
         id_veiculo=evento.id_veiculo,
         faixa=evento.faixa,
-        timestamp_evento=evento.timestamp_evento,
+        timestamp_evento=timestamp_evento.astimezone(timezone.utc),
+        recebido_em=datetime.now(timezone.utc),
         ponto_captura_id=ponto.id,
         sensor_id=evento.sensor_id,
         origem=evento.origem,
