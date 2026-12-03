@@ -38,6 +38,42 @@ class FluxosFreeFlowTest(unittest.TestCase):
     def setUpClass(cls):
         Base.metadata.create_all(bind=engine)
         with SessionLocal() as db:
+            concessionaria_a = models.Concessionaria(
+                codigo="A",
+                nome="ConectaVia",
+                sigla="CV",
+                valor_padrao=5.00,
+                ativa=True,
+            )
+            concessionaria_b = models.Concessionaria(
+                codigo="B",
+                nome="RotaLink",
+                sigla="RL",
+                valor_padrao=7.50,
+                ativa=True,
+            )
+            db.add_all([concessionaria_a, concessionaria_b])
+            db.flush()
+            cls.conectavia_id = concessionaria_a.id
+            cls.rotalink_id = concessionaria_b.id
+
+            db.add_all([
+                models.PontoCaptura(
+                    codigo="CV-FAIXA-1",
+                    faixa=1,
+                    sensor_id="rfid_faixa_1",
+                    concessionaria_id=concessionaria_a.id,
+                    ativo=True,
+                ),
+                models.PontoCaptura(
+                    codigo="RL-FAIXA-2",
+                    faixa=2,
+                    sensor_id="rfid_faixa_2",
+                    concessionaria_id=concessionaria_b.id,
+                    ativo=True,
+                ),
+            ])
+
             proprietario = models.Proprietario(
                 nome="Cliente Teste",
                 cpf="12345678901",
@@ -109,6 +145,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 models.UsuarioConcessionaria(
                     usuario="conectavia",
                     senha_hash=gerar_hash_senha("senha-teste-conectavia"),
+                    concessionaria_ref_id=concessionaria_a.id,
                     concessionaria_id="A",
                     concessionaria_nome="ConectaVia",
                     faixas_permitidas="1",
@@ -120,6 +157,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 models.UsuarioConcessionaria(
                     usuario="rotalink",
                     senha_hash=gerar_hash_senha("senha-teste-rotalink"),
+                    concessionaria_ref_id=concessionaria_b.id,
                     concessionaria_id="B",
                     concessionaria_nome="RotaLink",
                     faixas_permitidas="2",
@@ -623,6 +661,57 @@ class FluxosFreeFlowTest(unittest.TestCase):
             timeout=5,
         )
         self.assertEqual(login.status_code, 303)
+
+        # As rotas administrativas exigem autenticação.
+        sem_sessao = requests.get(
+            f"{self.base_url}/admin/api/pontos-captura",
+            timeout=5,
+        )
+        self.assertEqual(sem_sessao.status_code, 401)
+
+        concessionaria_api = sessao.get(
+            f"{self.base_url}/admin/api/concessionaria",
+            timeout=5,
+        )
+        self.assertEqual(concessionaria_api.status_code, 200)
+        self.assertEqual(concessionaria_api.json()["codigo"], "A")
+
+        pontos_api = sessao.get(
+            f"{self.base_url}/admin/api/pontos-captura",
+            timeout=5,
+        )
+        self.assertEqual(pontos_api.status_code, 200)
+        self.assertEqual(
+            {ponto["codigo"] for ponto in pontos_api.json()},
+            {"CV-FAIXA-1"},
+        )
+
+        ponto_criado = sessao.post(
+            f"{self.base_url}/admin/api/pontos-captura",
+            json={
+                "codigo": "CV-API-TESTE-01",
+                "faixa": 1,
+                "sensor_id": "sensor-api-teste-01",
+                "concessionaria_id": self.conectavia_id,
+                "ativo": True,
+            },
+            timeout=5,
+        )
+        self.assertEqual(ponto_criado.status_code, 201)
+        self.assertEqual(ponto_criado.json()["concessionaria_id"], self.conectavia_id)
+
+        ponto_outra_concessionaria = sessao.post(
+            f"{self.base_url}/admin/api/pontos-captura",
+            json={
+                "codigo": "RL-API-TESTE-NEGADO",
+                "faixa": 2,
+                "sensor_id": "sensor-api-teste-02",
+                "concessionaria_id": self.rotalink_id,
+                "ativo": True,
+            },
+            timeout=5,
+        )
+        self.assertEqual(ponto_outra_concessionaria.status_code, 403)
 
         login_invalido = requests.post(
             f"{self.base_url}/admin/login",
