@@ -1,5 +1,5 @@
--- Normaliza os vínculos de concessionárias e remove cópias redundantes.
--- Os dados originais são preservados em schema privado antes da remoção.
+-- Etapa 1: preservar dados e preparar compatibilidade para a versão nova da aplicação.
+-- As colunas legadas permanecem temporariamente, mas deixam de ser obrigatórias.
 
 create schema if not exists freeflow_backup_20261203;
 
@@ -32,7 +32,7 @@ begin
       on c.id = u.concessionaria_ref_id
     where c.id is null
   ) then
-    raise exception 'Há usuários sem concessionária válida; normalização cancelada.';
+    raise exception 'Há usuários sem concessionária válida; preparação cancelada.';
   end if;
 
   if exists (
@@ -40,12 +40,11 @@ begin
     from public.logs_acesso l
     where l.usuario_concessionaria_id is not null
       and not exists (
-        select 1
-        from public.usuarios_concessionarias u
+        select 1 from public.usuarios_concessionarias u
         where u.id = l.usuario_concessionaria_id
       )
   ) then
-    raise exception 'Há logs administrativos sem usuário correspondente; normalização cancelada.';
+    raise exception 'Há logs administrativos sem usuário correspondente; preparação cancelada.';
   end if;
 
   if exists (
@@ -57,7 +56,7 @@ begin
       on c.id = u.concessionaria_ref_id
     where l.concessionaria_id is distinct from c.codigo
   ) then
-    raise exception 'Há divergência entre logs e concessionárias; normalização cancelada.';
+    raise exception 'Há divergência entre logs e concessionárias; preparação cancelada.';
   end if;
 
   if exists (
@@ -68,20 +67,14 @@ begin
     where u.concessionaria_id is distinct from c.codigo
        or u.concessionaria_nome is distinct from c.nome
   ) then
-    raise exception 'Há dados legados divergentes; normalização cancelada.';
+    raise exception 'Há dados legados divergentes; preparação cancelada.';
   end if;
 end
 $$;
 
--- A concessionária do usuário passa a ser obtida exclusivamente pela FK.
--- As faixas autorizadas passam a ser derivadas de pontos_captura.
+-- Permite que a nova versão pare de gravar os campos redundantes antes
+-- da remoção definitiva, sem interromper a criação de usuários.
 alter table public.usuarios_concessionarias
-  drop column concessionaria_id,
-  drop column concessionaria_nome,
-  drop column faixas_permitidas;
-
--- O log administrativo já referencia o usuário; a concessionária é obtida
--- pelo caminho logs_acesso -> usuarios_concessionarias -> concessionarias.
--- Logs de clientes continuam sem vínculo administrativo.
-alter table public.logs_acesso
-  drop column concessionaria_id;
+  alter column concessionaria_id drop not null,
+  alter column concessionaria_nome drop not null,
+  alter column faixas_permitidas drop not null;
