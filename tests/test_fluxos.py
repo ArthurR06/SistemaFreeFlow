@@ -678,6 +678,18 @@ class FluxosFreeFlowTest(unittest.TestCase):
         )
         self.assertEqual(sem_sessao.status_code, 401)
 
+        eventos_sem_sessao = requests.get(
+            f"{self.base_url}/eventos",
+            timeout=5,
+        )
+        self.assertEqual(eventos_sem_sessao.status_code, 401)
+
+        analisar_sem_sessao = requests.post(
+            f"{self.base_url}/analisar",
+            timeout=5,
+        )
+        self.assertEqual(analisar_sem_sessao.status_code, 401)
+
         concessionaria_api = sessao.get(
             f"{self.base_url}/admin/api/concessionaria",
             timeout=5,
