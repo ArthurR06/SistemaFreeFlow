@@ -154,6 +154,19 @@ pagamento_serializer = URLSafeTimedSerializer(
 
 def identidade_concessionaria(request: Request, db: Session) -> dict:
     concessionaria_id = request.session.get("concessionaria_ref_id")
+    if not concessionaria_id:
+        codigo_legado = request.session.get("concessionaria_id")
+        concessionaria_legada = (
+            db.query(models.Concessionaria)
+            .filter(models.Concessionaria.codigo == codigo_legado)
+            .first()
+            if codigo_legado
+            else None
+        )
+        if concessionaria_legada:
+            concessionaria_id = concessionaria_legada.id
+            request.session["concessionaria_ref_id"] = concessionaria_id
+
     concessionaria = (
         db.query(models.Concessionaria)
         .filter(models.Concessionaria.id == concessionaria_id)
@@ -182,6 +195,18 @@ def identidade_concessionaria(request: Request, db: Session) -> dict:
 
 def pontos_captura_ids_sessao(request: Request, db: Session) -> list[int]:
     concessionaria_id = request.session.get("concessionaria_ref_id")
+    if not concessionaria_id:
+        codigo_legado = request.session.get("concessionaria_id")
+        concessionaria_legada = (
+            db.query(models.Concessionaria)
+            .filter(models.Concessionaria.codigo == codigo_legado)
+            .first()
+            if codigo_legado
+            else None
+        )
+        if concessionaria_legada:
+            concessionaria_id = concessionaria_legada.id
+            request.session["concessionaria_ref_id"] = concessionaria_id
     if not concessionaria_id:
         return []
     return [
