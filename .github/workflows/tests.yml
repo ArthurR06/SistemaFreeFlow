@@ -150,7 +150,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261204100000_evento_veiculo_fk.sql
+          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203191434_evento_veiculo_fk.sql
 
       - name: Conferir conversão, colunas e índices
         env:
