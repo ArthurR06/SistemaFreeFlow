@@ -2431,7 +2431,17 @@ def dashboard_data(
 
                 if ultimo_evento
 
-                else VALOR_PASSAGEM
+                else (
+                    float(
+                        db.query(models.Concessionaria.valor_padrao)
+                        .filter(
+                            models.Concessionaria.id
+                            == request.session.get("concessionaria_ref_id")
+                        )
+                        .scalar()
+                        or 0
+                    )
+                )
 
             ),
 
