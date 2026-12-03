@@ -155,9 +155,6 @@ class FluxosFreeFlowTest(unittest.TestCase):
                     usuario="conectavia",
                     senha_hash=gerar_hash_senha("senha-teste-conectavia"),
                     concessionaria_ref_id=concessionaria_a.id,
-                    concessionaria_id="A",
-                    concessionaria_nome="ConectaVia",
-                    faixas_permitidas="1",
                     ativo=1,
                     criado_em=datetime.now().isoformat(timespec="seconds"),
                 )
@@ -167,9 +164,6 @@ class FluxosFreeFlowTest(unittest.TestCase):
                     usuario="rotalink",
                     senha_hash=gerar_hash_senha("senha-teste-rotalink"),
                     concessionaria_ref_id=concessionaria_b.id,
-                    concessionaria_id="B",
-                    concessionaria_nome="RotaLink",
-                    faixas_permitidas="2",
                     ativo=1,
                     criado_em=datetime.now().isoformat(timespec="seconds"),
                 )
