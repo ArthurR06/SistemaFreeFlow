@@ -2773,7 +2773,11 @@ def exportar_csv(
             [
                 evento.id_veiculo,
                 concessionaria,
-                evento.timestamp_evento,
+                (
+                    evento.timestamp_evento.isoformat()
+                    if isinstance(evento.timestamp_evento, datetime)
+                    else evento.timestamp_evento
+                ),
                 evento.valor,
                 status,
             ]
