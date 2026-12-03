@@ -54,9 +54,6 @@ class UsuarioConcessionariaResponse(BaseModel):
     id: int
     usuario: str
     concessionaria_ref_id: int
-    concessionaria_id: str
-    concessionaria_nome: str
-    faixas_permitidas: str
     ativo: int
     criado_em: str
 
