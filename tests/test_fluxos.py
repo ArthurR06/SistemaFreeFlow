@@ -749,6 +749,37 @@ class FluxosFreeFlowTest(unittest.TestCase):
             {"RL-FAIXA-2"},
         )
 
+        # O dashboard e o CSV também devem respeitar o tenant autenticado.
+        dashboard_conectavia = sessao.get(
+            f"{self.base_url}/dashboard-data", timeout=5
+        )
+        self.assertEqual(dashboard_conectavia.status_code, 200)
+        self.assertEqual(
+            {evento["faixa"] for evento in dashboard_conectavia.json()["eventos"]},
+            {1},
+        )
+        csv_conectavia = sessao.get(
+            f"{self.base_url}/exportar-csv", timeout=5
+        )
+        self.assertEqual(csv_conectavia.status_code, 200)
+        self.assertIn("ConectaVia", csv_conectavia.text)
+        self.assertNotIn("RotaLink", csv_conectavia.text)
+
+        dashboard_rotalink = sessao_rotalink.get(
+            f"{self.base_url}/dashboard-data", timeout=5
+        )
+        self.assertEqual(dashboard_rotalink.status_code, 200)
+        self.assertEqual(
+            {evento["faixa"] for evento in dashboard_rotalink.json()["eventos"]},
+            {2},
+        )
+        csv_rotalink = sessao_rotalink.get(
+            f"{self.base_url}/exportar-csv", timeout=5
+        )
+        self.assertEqual(csv_rotalink.status_code, 200)
+        self.assertIn("RotaLink", csv_rotalink.text)
+        self.assertNotIn("ConectaVia", csv_rotalink.text)
+
         login_invalido = requests.post(
             f"{self.base_url}/admin/login",
             data={"usuario": "ConectaVia", "senha": "senha-incorreta"},
