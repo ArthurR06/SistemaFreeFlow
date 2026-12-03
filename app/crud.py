@@ -131,15 +131,23 @@ def listar_pontos_captura(
 
 
 def buscar_ponto_captura(db: Session, faixa: int, sensor_id: str | None):
-    consulta = db.query(models.PontoCaptura).filter(
-        models.PontoCaptura.faixa == faixa,
-        models.PontoCaptura.ativo.is_(True),
+    consulta = (
+        db.query(models.PontoCaptura)
+        .join(models.Concessionaria)
+        .filter(
+            models.PontoCaptura.faixa == faixa,
+            models.PontoCaptura.ativo.is_(True),
+            models.Concessionaria.ativa.is_(True),
+        )
     )
     if sensor_id:
         consulta = consulta.filter(models.PontoCaptura.sensor_id == sensor_id)
     else:
         consulta = consulta.filter(models.PontoCaptura.sensor_id.is_(None))
-    return consulta.first()
+
+    pontos = consulta.limit(2).all()
+    # Nunca associa um dispositivo a uma concessionária arbitrariamente.
+    return pontos[0] if len(pontos) == 1 else None
 
 
 def obter_faixas_usuario_concessionaria(usuario: models.UsuarioConcessionaria):
@@ -150,6 +158,57 @@ def obter_faixas_usuario_concessionaria(usuario: models.UsuarioConcessionaria):
         for ponto in usuario.concessionaria.pontos_captura
         if ponto.ativo
     })
+
+
+def criar_concessionaria(
+    db: Session,
+    dados: schemas.ConcessionariaCreate,
+):
+    if buscar_concessionaria_por_codigo(db, dados.codigo):
+        raise ValueError("Já existe uma concessionária com este código.")
+    concessionaria = models.Concessionaria(
+        codigo=dados.codigo.strip(),
+        nome=dados.nome.strip(),
+        sigla=dados.sigla.strip(),
+        logo_url=dados.logo_url,
+        valor_padrao=dados.valor_padrao,
+        ativa=dados.ativa,
+    )
+    db.add(concessionaria)
+    db.commit()
+    db.refresh(concessionaria)
+    return concessionaria
+
+
+def criar_ponto_captura(
+    db: Session,
+    dados: schemas.PontoCapturaCreate,
+):
+    concessionaria = (
+        db.query(models.Concessionaria)
+        .filter(
+            models.Concessionaria.id == dados.concessionaria_id,
+            models.Concessionaria.ativa.is_(True),
+        )
+        .first()
+    )
+    if not concessionaria:
+        raise ValueError("A concessionária informada não existe ou está inativa.")
+    if db.query(models.PontoCaptura).filter(
+        models.PontoCaptura.codigo == dados.codigo.strip()
+    ).first():
+        raise ValueError("Já existe um ponto de captura com este código.")
+    ponto = models.PontoCaptura(
+        codigo=dados.codigo.strip(),
+        faixa=dados.faixa,
+        sensor_id=dados.sensor_id,
+        concessionaria_id=concessionaria.id,
+        ativo=dados.ativo,
+    )
+    db.add(ponto)
+    db.commit()
+    db.refresh(ponto)
+    return ponto
 
 
 def inicializar_usuarios_concessionarias(db: Session, registros: list[dict]):
@@ -196,14 +255,9 @@ def inicializar_usuarios_concessionarias(db: Session, registros: list[dict]):
         if not nome_usuario:
             raise ValueError("O usuário administrativo de demonstração é obrigatório.")
 
+        # Usuário é identificado pelo próprio login; uma empresa pode ter
+        # vários administradores sem sobrescrever contas existentes.
         existente = buscar_usuario_concessionaria(db, nome_usuario)
-        if not existente:
-            existente = (
-                db.query(models.UsuarioConcessionaria)
-                .filter(models.UsuarioConcessionaria.concessionaria_ref_id == concessionaria.id)
-                .order_by(models.UsuarioConcessionaria.id.asc())
-                .first()
-            )
 
         if not existente and not senha:
             raise ValueError(f"Defina a senha do novo usuário administrativo {nome_usuario} no ambiente.")
