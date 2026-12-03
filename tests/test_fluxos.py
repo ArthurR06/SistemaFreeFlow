@@ -42,6 +42,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 codigo="A",
                 nome="ConectaVia",
                 sigla="CV",
+                logo_url="/static/logos/conectavia-simbolo.png",
                 valor_padrao=5.00,
                 ativa=True,
             )
@@ -49,6 +50,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 codigo="B",
                 nome="RotaLink",
                 sigla="RL",
+                logo_url="/static/logos/rotalink-simbolo.png",
                 valor_padrao=7.50,
                 ativa=True,
             )
