@@ -495,13 +495,13 @@ def segundos_desde_evento(
     # Clientes antigos podem enviar horário local sem offset; normalize para Brasília.
     # Novos dispositivos enviam UTC com sufixo Z.
     if horario_evento.tzinfo is None:
-        horario_evento = horario_evento.replace(
-            tzinfo=FUSO_HORARIO_BRASIL,
+        fuso_evento = (
+            timezone.utc
+            if isinstance(timestamp_evento, datetime)
+            else FUSO_HORARIO_BRASIL
         )
-    else:
-        horario_evento = horario_evento.astimezone(
-            FUSO_HORARIO_BRASIL,
-        )
+        horario_evento = horario_evento.replace(tzinfo=fuso_evento)
+    horario_evento = horario_evento.astimezone(FUSO_HORARIO_BRASIL)
 
     instante_atual = agora or datetime.now(FUSO_HORARIO_BRASIL)
 
