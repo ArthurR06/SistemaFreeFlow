@@ -217,16 +217,23 @@ def inicializar_usuarios_concessionarias(db: Session, registros: list[dict]):
         codigo = str(dados["codigo"]).strip()
         concessionaria = buscar_concessionaria_por_codigo(db, codigo)
         if not concessionaria:
-            concessionaria = models.Concessionaria(codigo=codigo)
+            concessionaria = models.Concessionaria(
+                codigo=codigo,
+                nome=dados["nome"].strip(),
+                sigla=dados["sigla"].strip(),
+                logo_url=dados.get("logo_url"),
+                valor_padrao=dados["valor_padrao"],
+                ativa=bool(dados.get("ativa", True)),
+            )
             db.add(concessionaria)
             db.flush()
-
-        concessionaria.nome = dados["nome"].strip()
-        concessionaria.sigla = dados["sigla"].strip()
-        concessionaria.logo_url = dados.get("logo_url")
-        concessionaria.valor_padrao = dados["valor_padrao"]
-        concessionaria.ativa = bool(dados.get("ativa", True))
-        db.flush()
+        else:
+            concessionaria.nome = dados["nome"].strip()
+            concessionaria.sigla = dados["sigla"].strip()
+            concessionaria.logo_url = dados.get("logo_url")
+            concessionaria.valor_padrao = dados["valor_padrao"]
+            concessionaria.ativa = bool(dados.get("ativa", True))
+            db.flush()
 
         for ponto_dados in dados.get("pontos_captura", []):
             ponto = (
