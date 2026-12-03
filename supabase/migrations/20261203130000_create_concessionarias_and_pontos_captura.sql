@@ -38,7 +38,7 @@ alter table public.eventos_passagem
 -- Gera os cadastros iniciais a partir das informações já armazenadas
 -- nos usuários administrativos. A tarifa é inferida pelos eventos existentes;
 -- se ainda não houver evento, utiliza-se o valor demonstrativo padrão.
-insert into public.concessionarias
+insert into public.concessionarias as c
   (codigo, nome, sigla, logo_url, valor_padrao, ativa)
 select
   trim(u.concessionaria_id) as codigo,
@@ -72,7 +72,7 @@ group by u.concessionaria_id, u.faixas_permitidas
 on conflict (codigo) do update
 set nome = excluded.nome,
     sigla = excluded.sigla,
-    logo_url = coalesce(public.concessionarias.logo_url, excluded.logo_url);
+    logo_url = coalesce(c.logo_url, excluded.logo_url);
 
 update public.usuarios_concessionarias u
 set concessionaria_ref_id = c.id
