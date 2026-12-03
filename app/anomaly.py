@@ -28,7 +28,10 @@ def normalizar_timestamp(valor: datetime | str) -> datetime:
     """Converte horários legados ou aware para UTC, sem perder o fuso."""
     timestamp = valor if isinstance(valor, datetime) else datetime.fromisoformat(valor)
     if timestamp.tzinfo is None:
-        timestamp = timestamp.replace(tzinfo=ZoneInfo("America/Sao_Paulo"))
+        # Datetime objects vêm do banco e já representam UTC; strings sem offset
+        # são payloads legados do ESP32 no horário de Brasília.
+        fuso = timezone.utc if isinstance(valor, datetime) else ZoneInfo("America/Sao_Paulo")
+        timestamp = timestamp.replace(tzinfo=fuso)
     return timestamp.astimezone(timezone.utc)
 
 
