@@ -59,22 +59,24 @@ class FluxosFreeFlowTest(unittest.TestCase):
             cls.conectavia_id = concessionaria_a.id
             cls.rotalink_id = concessionaria_b.id
 
-            db.add_all([
-                models.PontoCaptura(
-                    codigo="CV-FAIXA-1",
-                    faixa=1,
-                    sensor_id="rfid_faixa_1",
-                    concessionaria_id=concessionaria_a.id,
-                    ativo=True,
-                ),
-                models.PontoCaptura(
-                    codigo="RL-FAIXA-2",
-                    faixa=2,
-                    sensor_id="rfid_faixa_2",
-                    concessionaria_id=concessionaria_b.id,
-                    ativo=True,
-                ),
-            ])
+            ponto_conectavia = models.PontoCaptura(
+                codigo="CV-FAIXA-1",
+                faixa=1,
+                sensor_id="rfid_faixa_1",
+                concessionaria_id=concessionaria_a.id,
+                ativo=True,
+            )
+            ponto_rotalink = models.PontoCaptura(
+                codigo="RL-FAIXA-2",
+                faixa=2,
+                sensor_id="rfid_faixa_2",
+                concessionaria_id=concessionaria_b.id,
+                ativo=True,
+            )
+            db.add_all([ponto_conectavia, ponto_rotalink])
+            db.flush()
+            cls.ponto_conectavia_id = ponto_conectavia.id
+            cls.ponto_rotalink_id = ponto_rotalink.id
 
             proprietario = models.Proprietario(
                 nome="Cliente Teste",
@@ -109,6 +111,10 @@ class FluxosFreeFlowTest(unittest.TestCase):
                     id_veiculo=veiculo.placa,
                     faixa=faixa,
                     timestamp_evento=datetime.now(timezone.utc),
+                    ponto_captura_id=(
+                        cls.ponto_conectavia_id if faixa == 1
+                        else cls.ponto_rotalink_id
+                    ),
                     valor=valor,
                     processado=1,
                 )
@@ -127,6 +133,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 id_veiculo=veiculo.placa,
                 faixa=1,
                 timestamp_evento=datetime.now(timezone.utc),
+                ponto_captura_id=cls.ponto_conectavia_id,
                 valor=5.0,
                 processado=1,
                 anomalia="duplicidade",
@@ -773,6 +780,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                         id_veiculo=id_veiculo,
                         faixa=1,
                         timestamp_evento=datetime.fromisoformat(timestamp_evento),
+                        ponto_captura_id=self.ponto_conectavia_id,
                         valor=5.0,
                         processado=1,
                     )
