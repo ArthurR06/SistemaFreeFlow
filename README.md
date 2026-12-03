@@ -228,7 +228,7 @@ Após a autenticação, a concessionária é direcionada ao dashboard:
       ↓
 /dashboard
 
-Cada usuário administrativo está associado a uma concessionária e às faixas que ela pode visualizar.
+Cada usuário administrativo possui uma chave estrangeira para o cadastro de concessionárias. Os pontos de captura também são cadastrados no banco e vinculados à concessionária responsável.
 
 No ambiente demonstrativo existem dois acessos:
 
@@ -286,16 +286,7 @@ ambiente.
 
 Cada concessionária possui seu próprio acesso administrativo.
 
-No protótipo atual, a separação dos dados é simulada pelas faixas:
-
-Concessionária A → Faixa 1
-Concessionária B → Faixa 2
-
-Dessa forma, uma concessionária não visualiza nem exporta os eventos pertencentes à outra.
-
-Essa associação entre uma concessionária e uma única faixa é uma simplificação utilizada no protótipo acadêmico.
-
-Em uma implementação real, uma concessionária poderia administrar diversas faixas.
+No protótipo, a identificação da concessionária e de seus pontos de captura é mantida nas tabelas `concessionarias` e `pontos_captura`. Cada usuário administrativo referencia uma concessionária por chave estrangeira, e cada evento referencia o ponto que o originou. A separação dos dados administrativos é realizada pelo backend a partir desses relacionamentos, permitindo que uma concessionária possua vários pontos de captura.
 
 ---
 
@@ -600,13 +591,14 @@ O banco possui as tabelas:
 
 * `proprietarios`;
 * `veiculos`;
+* `concessionarias`;
+* `pontos_captura`;
 * `eventos_passagem`;
 * `cobrancas`;
-* `usuarios_concessionarias`.
+* `usuarios_concessionarias`;
+* `logs_acesso`.
 
-A tabela `usuarios_concessionarias` guarda o login administrativo, o hash da
-senha, a identificação e o nome da concessionária, as faixas permitidas, o
-estado ativo do usuário e a data de criação.
+A tabela `concessionarias` guarda o cadastro da empresa, sua sigla, logomarca, tarifa padrão e situação. A tabela `pontos_captura` relaciona sensores e faixas à concessionária. A tabela `usuarios_concessionarias` guarda as credenciais e referencia a empresa por `concessionaria_ref_id`. Os campos textuais antigos de identificação permanecem apenas para compatibilidade e migração gradual.
 
 ---
 
