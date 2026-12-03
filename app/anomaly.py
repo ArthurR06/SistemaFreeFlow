@@ -94,13 +94,31 @@ def classificar_com_ia(
 # ==========================================
 # ANALISA EVENTOS
 # ==========================================
-def analisar_eventos(db: Session):
+def analisar_eventos(
+    db: Session,
+    ponto_captura_ids: list[int] | None = None,
+):
+    """Processa eventos e histórico apenas dos pontos de captura informados.
+
+    None mantém o modo global para tarefas internas explicitamente globais.
+    Uma lista vazia falha de forma segura e não processa nenhum evento.
+    """
+    if ponto_captura_ids is not None and not ponto_captura_ids:
+        return 0
 
     inicio_analise = perf_counter()
 
-    # Busca somente eventos ainda não processados
+    def consulta_eventos():
+        consulta = db.query(EventoPassagem)
+        if ponto_captura_ids is not None:
+            consulta = consulta.filter(
+                EventoPassagem.ponto_captura_id.in_(ponto_captura_ids)
+            )
+        return consulta
+
+    # Busca somente eventos ainda não processados no escopo autorizado.
     eventos = (
-        db.query(EventoPassagem)
+        consulta_eventos()
         .filter(EventoPassagem.processado == 0)
         .order_by(EventoPassagem.id.asc())
         .all()
@@ -120,7 +138,7 @@ def analisar_eventos(db: Session):
     veiculos_pendentes = {evento.id_veiculo for evento in eventos}
     for veiculo in veiculos_pendentes:
         historico = (
-            db.query(EventoPassagem)
+            consulta_eventos()
             .filter(
                 EventoPassagem.id_veiculo == veiculo,
                 EventoPassagem.processado == 1,
@@ -140,7 +158,7 @@ def analisar_eventos(db: Session):
     # HISTÓRICO JÁ PROCESSADO
     # ==========================================
     historico = (
-        db.query(EventoPassagem)
+        consulta_eventos()
         .filter(EventoPassagem.processado == 1)
         .order_by(EventoPassagem.id.asc())
         .all()
