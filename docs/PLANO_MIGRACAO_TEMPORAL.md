@@ -25,6 +25,43 @@ Verificação somente leitura no projeto:
 
 A migração foi exercitada em PostgreSQL 16 isolado pelo CI, incluindo conversões com horário local, UTC e offset, reexecução idempotente, colunas e índices. Isso não substitui backup nem validação no banco real.
 
+## Migração adicional de desempenho — índice da concessionária
+
+Durante a revisão do Performance Advisor, foi identificado que a FK
+`usuarios_concessionarias.concessionaria_ref_id` não possui índice de cobertura.
+A verificação de `pg_indexes` confirmou que há índice em `concessionaria_id`,
+mas não na coluna `concessionaria_ref_id`.
+
+Foi criada separadamente a migração
+`20261203191000_index_usuarios_concessionarias_ref.sql`, que adiciona um índice
+B-tree com `CREATE INDEX IF NOT EXISTS`. Ela não altera dados, constraints ou
+permissões e não foi aplicada ao Supabase principal.
+
+O CI executa essa migração duas vezes em PostgreSQL isolado e verifica a existência
+do índice. A validação automatizada passou em 03/12/2026.
+
+Pré-checagem somente leitura:
+
+```sql
+SELECT indexname, indexdef
+FROM pg_indexes
+WHERE schemaname = 'public'
+  AND tablename = 'usuarios_concessionarias'
+ORDER BY indexname;
+```
+
+Pós-checagem:
+
+```sql
+SELECT to_regclass(
+  'public.usuarios_concessionarias_concessionaria_ref_id_idx'
+) AS indice_fk_concessionaria;
+```
+
+A migração de índice é independente da conversão temporal. Sua aplicação no banco
+principal também deve ocorrer pelo fluxo de migrações, após revisão e autorização;
+não executar SQL diretamente nem considerar a validação isolada como aplicação em produção.
+
 ## Pré-requisitos antes de aplicar
 
 - [ ] Confirmar que os 35 timestamps históricos representam horário de Brasília.
