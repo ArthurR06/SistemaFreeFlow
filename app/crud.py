@@ -89,15 +89,13 @@ def autenticar_usuario_concessionaria(
 def obter_faixas_usuario_concessionaria(
     usuario: models.UsuarioConcessionaria
 ):
-    faixas = []
-
-    for faixa in usuario.faixas_permitidas.split(","):
-        try:
-            faixas.append(int(faixa.strip()))
-        except ValueError:
-            continue
-
-    return faixas
+    if not usuario.concessionaria:
+        return []
+    return sorted({
+        ponto.faixa
+        for ponto in usuario.concessionaria.pontos_captura
+        if ponto.ativo
+    })
 
 
 def buscar_concessionaria_por_codigo(db: Session, codigo: str):
