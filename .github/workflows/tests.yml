@@ -141,7 +141,7 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 <<'SQL'
-          DO $$
+          DO $verify$
           DECLARE
             horario_1 timestamptz;
             horario_2 timestamptz;
@@ -246,5 +246,5 @@ jobs:
             IF eventos_backup <> 2 THEN
               RAISE EXCEPTION 'Snapshot dos logs não preservou os registros';
             END IF;
-          END $;
+          END $verify$;
           SQL
