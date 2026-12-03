@@ -1,4 +1,6 @@
 # valida dados da api
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -66,7 +68,7 @@ class UsuarioConcessionariaResponse(BaseModel):
 class EventoCreate(BaseModel):
     id_veiculo: str
     faixa: int
-    timestamp_evento: str
+    timestamp_evento: datetime
     sensor_id: str | None = None
     origem: str | None = None
 
@@ -76,7 +78,10 @@ class EventoResponse(BaseModel):
     id: int
     id_veiculo: str
     faixa: int
-    timestamp_evento: str
+    timestamp_evento: datetime
+    ocorrido_em: datetime | None = None
+    recebido_em: datetime | None = None
+    processado_em: datetime | None = None
     ponto_captura_id: int | None = None
     sensor_id: str | None = None
     origem: str | None = None
