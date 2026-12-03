@@ -722,6 +722,33 @@ class FluxosFreeFlowTest(unittest.TestCase):
         )
         self.assertEqual(ponto_outra_concessionaria.status_code, 403)
 
+        # A segunda concessionária também deve enxergar somente seus próprios pontos.
+        sessao_rotalink = requests.Session()
+        login_rotalink = sessao_rotalink.post(
+            f"{self.base_url}/admin/login",
+            data={"usuario": "rotalink", "senha": "senha-teste-rotalink"},
+            allow_redirects=False,
+            timeout=5,
+        )
+        self.assertEqual(login_rotalink.status_code, 303)
+
+        concessionaria_rotalink_api = sessao_rotalink.get(
+            f"{self.base_url}/admin/api/concessionaria",
+            timeout=5,
+        )
+        self.assertEqual(concessionaria_rotalink_api.status_code, 200)
+        self.assertEqual(concessionaria_rotalink_api.json()["codigo"], "B")
+
+        pontos_rotalink_api = sessao_rotalink.get(
+            f"{self.base_url}/admin/api/pontos-captura",
+            timeout=5,
+        )
+        self.assertEqual(pontos_rotalink_api.status_code, 200)
+        self.assertEqual(
+            {ponto["codigo"] for ponto in pontos_rotalink_api.json()},
+            {"RL-FAIXA-2"},
+        )
+
         login_invalido = requests.post(
             f"{self.base_url}/admin/login",
             data={"usuario": "ConectaVia", "senha": "senha-incorreta"},
