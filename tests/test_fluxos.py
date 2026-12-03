@@ -946,6 +946,50 @@ class FluxosFreeFlowTest(unittest.TestCase):
         self.assertIn("RotaLink", passagens_b.text)
         self.assertIn("/static/logos/rotalink-simbolo.png", passagens_b.text)
 
+        # A listagem administrativa não pode expor eventos de outro tenant.
+        eventos_conectavia = sessao.get(f"{self.base_url}/eventos", timeout=5)
+        eventos_rotalink = sessao_b.get(f"{self.base_url}/eventos", timeout=5)
+        self.assertEqual(eventos_conectavia.status_code, 200)
+        self.assertEqual(eventos_rotalink.status_code, 200)
+        self.assertTrue(all(item["faixa"] == 1 for item in eventos_conectavia.json()))
+        self.assertTrue(all(item["faixa"] == 2 for item in eventos_rotalink.json()))
+
+        # A análise manual deve processar somente os eventos do tenant autenticado.
+        with SessionLocal() as db:
+            pendente_a = models.EventoPassagem(
+                id_veiculo="PENDENTE-A",
+                faixa=1,
+                timestamp_evento=datetime.now(timezone.utc),
+                ponto_captura_id=self.ponto_conectavia_id,
+                valor=5.0,
+                processado=0,
+            )
+            pendente_b = models.EventoPassagem(
+                id_veiculo="PENDENTE-B",
+                faixa=2,
+                timestamp_evento=datetime.now(timezone.utc),
+                ponto_captura_id=self.ponto_rotalink_id,
+                valor=7.5,
+                processado=0,
+            )
+            db.add_all([pendente_a, pendente_b])
+            db.commit()
+            id_pendente_a, id_pendente_b = pendente_a.id, pendente_b.id
+
+        analise_a = sessao.post(f"{self.base_url}/analisar", timeout=5)
+        self.assertEqual(analise_a.status_code, 200)
+        with SessionLocal() as db:
+            estado_a = db.query(models.EventoPassagem).filter_by(id=id_pendente_a).one()
+            estado_b = db.query(models.EventoPassagem).filter_by(id=id_pendente_b).one()
+            self.assertEqual(estado_a.processado, 1)
+            self.assertEqual(estado_b.processado, 0)
+
+        analise_b = sessao_b.post(f"{self.base_url}/analisar", timeout=5)
+        self.assertEqual(analise_b.status_code, 200)
+        with SessionLocal() as db:
+            estado_b = db.query(models.EventoPassagem).filter_by(id=id_pendente_b).one()
+            self.assertEqual(estado_b.processado, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
