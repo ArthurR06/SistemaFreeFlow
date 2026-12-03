@@ -67,6 +67,9 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon;
+          CREATE ROLE authenticated;
+          CREATE ROLE freeflow_backend;
           CREATE TABLE public.eventos_passagem (
             id integer PRIMARY KEY,
             timestamp_evento text NOT NULL
@@ -85,21 +88,27 @@ jobs:
             (3, '2026-08-25T12:00:00-03:00');
           SQL
 
+      - name: Criar snapshot dos eventos históricos
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203174153_backup_eventos_passagem_pre_timezone_20261203.sql
+
       - name: Aplicar migração temporal
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203190000_event_timestamps_timezone.sql
+          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203174249_event_timestamps_timezone.sql
           # Segunda execução verifica a idempotência da migração.
-          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203190000_event_timestamps_timezone.sql
+          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203174249_event_timestamps_timezone.sql
 
       - name: Aplicar índice de concessionária
         env:
           PGPASSWORD: postgres
         run: |
-          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203191000_index_usuarios_concessionarias_ref.sql
+          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203174318_index_usuarios_concessionarias_ref.sql
           # Segunda execução verifica a idempotência do índice.
-          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203191000_index_usuarios_concessionarias_ref.sql
+          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203174318_index_usuarios_concessionarias_ref.sql
 
       - name: Conferir conversão, colunas e índices
         env:
@@ -115,6 +124,7 @@ jobs:
             colunas_novas integer;
             indices_criados integer;
             indice_fk integer;
+            eventos_backup integer;
           BEGIN
             SELECT timestamp_evento INTO horario_1 FROM public.eventos_passagem WHERE id = 1;
             SELECT timestamp_evento INTO horario_2 FROM public.eventos_passagem WHERE id = 2;
@@ -161,6 +171,13 @@ jobs:
 
             IF indices_criados <> 2 THEN
               RAISE EXCEPTION 'Índices temporais não foram criados corretamente';
+            END IF;
+
+            SELECT count(*) INTO eventos_backup
+            FROM freeflow_backup_20261203.eventos_passagem_antes_timezone;
+
+            IF eventos_backup <> 3 THEN
+              RAISE EXCEPTION 'Snapshot não preservou os eventos históricos: % registros', eventos_backup;
             END IF;
 
             SELECT count(*) INTO indice_fk
