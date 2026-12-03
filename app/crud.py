@@ -17,7 +17,6 @@ def registrar_acesso(
     proprietario_id: int | None = None,
     veiculo_id: int | None = None,
     usuario_concessionaria_id: int | None = None,
-    concessionaria_id: str | None = None,
 ):
     """Registra uma tentativa de acesso sem bloquear o fluxo de autenticação."""
     try:
@@ -27,7 +26,6 @@ def registrar_acesso(
             proprietario_id=proprietario_id,
             veiculo_id=veiculo_id,
             usuario_concessionaria_id=usuario_concessionaria_id,
-            concessionaria_id=concessionaria_id,
             sucesso=sucesso,
             motivo=motivo,
             criado_em=datetime.now(timezone.utc),
@@ -267,13 +265,9 @@ def inicializar_usuarios_concessionarias(db: Session, registros: list[dict]):
         if not existente and not senha:
             raise ValueError(f"Defina a senha do novo usuário administrativo {nome_usuario} no ambiente.")
 
-        faixas = sorted({int(p["faixa"]) for p in dados.get("pontos_captura", [])})
         if existente:
             existente.usuario = nome_usuario
             existente.concessionaria_ref_id = concessionaria.id
-            existente.concessionaria_id = codigo
-            existente.concessionaria_nome = concessionaria.nome
-            existente.faixas_permitidas = ",".join(str(f) for f in faixas)
             existente.ativo = 1
             if senha:
                 existente.senha_hash = gerar_hash_senha(senha)
@@ -282,9 +276,6 @@ def inicializar_usuarios_concessionarias(db: Session, registros: list[dict]):
                 usuario=nome_usuario,
                 senha_hash=gerar_hash_senha(senha),
                 concessionaria_ref_id=concessionaria.id,
-                concessionaria_id=codigo,
-                concessionaria_nome=concessionaria.nome,
-                faixas_permitidas=",".join(str(f) for f in faixas),
                 ativo=1,
                 criado_em=datetime.now().isoformat(timespec="seconds"),
             ))
