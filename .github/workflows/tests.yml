@@ -260,6 +260,20 @@ jobs:
               RAISE EXCEPTION 'Coluna veiculo_id não foi criada em eventos_passagem';
             END IF;
 
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.table_constraints
+              WHERE table_schema = 'public'
+                AND table_name = 'eventos_passagem'
+                AND constraint_name = 'eventos_passagem_veiculo_id_fkey'
+                AND constraint_type = 'FOREIGN KEY'
+            ) THEN
+              RAISE EXCEPTION 'FK de eventos_passagem para veiculos não foi criada';
+            END IF;
+
+            IF (SELECT count(*) FROM public.eventos_passagem WHERE veiculo_id IS NOT NULL) <> 2 THEN
+              RAISE EXCEPTION 'Eventos com UID cadastrado não foram associados corretamente';
+            END IF;
+
             IF (SELECT veiculo_id FROM public.eventos_passagem WHERE id = 1) <> 1 THEN
               RAISE EXCEPTION 'UID cadastrado não foi associado ao veículo';
             END IF;
