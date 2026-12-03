@@ -75,13 +75,32 @@ jobs:
             timestamp_evento text NOT NULL
           );
           CREATE TABLE public.concessionarias (
-            id bigint PRIMARY KEY
+            id bigint PRIMARY KEY,
+            codigo text NOT NULL UNIQUE,
+            nome text NOT NULL
           );
           CREATE TABLE public.usuarios_concessionarias (
             id bigint PRIMARY KEY,
+            usuario text NOT NULL UNIQUE,
             concessionaria_ref_id bigint NOT NULL
-              REFERENCES public.concessionarias(id)
+              REFERENCES public.concessionarias(id),
+            concessionaria_id text NOT NULL,
+            concessionaria_nome text NOT NULL,
+            faixas_permitidas text NOT NULL
           );
+          CREATE TABLE public.logs_acesso (
+            id bigint PRIMARY KEY,
+            usuario_concessionaria_id bigint
+              REFERENCES public.usuarios_concessionarias(id) ON DELETE SET NULL,
+            concessionaria_id text
+          );
+          INSERT INTO public.concessionarias (id, codigo, nome)
+          VALUES (1, 'A', 'ConectaVia');
+          INSERT INTO public.usuarios_concessionarias
+            (id, usuario, concessionaria_ref_id, concessionaria_id, concessionaria_nome, faixas_permitidas)
+          VALUES (1, 'conectavia', 1, 'A', 'ConectaVia', '1');
+          INSERT INTO public.logs_acesso (id, usuario_concessionaria_id, concessionaria_id)
+          VALUES (1, 1, 'A'), (2, NULL, NULL);
           INSERT INTO public.eventos_passagem (id, timestamp_evento) VALUES
             (1, '2026-08-25 12:00:00'),
             (2, '2026-08-25T15:00:00Z'),
@@ -109,6 +128,13 @@ jobs:
           psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203174318_index_usuarios_concessionarias_ref.sql
           # Segunda execução verifica a idempotência do índice.
           psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203174318_index_usuarios_concessionarias_ref.sql
+
+      - name: Preparar e finalizar normalização das concessionárias
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203185629_normalize_concessionaria_relations.sql
+          psql -h localhost -U postgres -d freeflow_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203190000_finalize_concessionaria_normalization.sql
 
       - name: Conferir conversão, colunas e índices
         env:
@@ -190,5 +216,35 @@ jobs:
             IF indice_fk <> 1 THEN
               RAISE EXCEPTION 'Índice da FK concessionaria_ref_id não foi criado corretamente';
             END IF;
-          END $$;
+
+            IF EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'usuarios_concessionarias'
+                AND column_name IN ('concessionaria_id', 'concessionaria_nome', 'faixas_permitidas')
+            ) THEN
+              RAISE EXCEPTION 'Campos redundantes permaneceram em usuarios_concessionarias';
+            END IF;
+
+            IF EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'logs_acesso'
+                AND column_name = 'concessionaria_id'
+            ) THEN
+              RAISE EXCEPTION 'Campo redundante permaneceu em logs_acesso';
+            END IF;
+
+            SELECT count(*) INTO eventos_backup
+            FROM freeflow_backup_20261203.usuarios_concessionarias_antes_normalizacao;
+            IF eventos_backup <> 1 THEN
+              RAISE EXCEPTION 'Snapshot dos usuários não preservou o registro';
+            END IF;
+
+            SELECT count(*) INTO eventos_backup
+            FROM freeflow_backup_20261203.logs_acesso_antes_normalizacao;
+            IF eventos_backup <> 2 THEN
+              RAISE EXCEPTION 'Snapshot dos logs não preservou os registros';
+            END IF;
+          END $;
           SQL
