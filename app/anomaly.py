@@ -2,7 +2,8 @@ from sqlalchemy.orm import Session
 from app.models import EventoPassagem
 from app.config import TEMPO_DUPLICIDADE
 
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from time import perf_counter
 
@@ -21,6 +22,15 @@ print("")
 print("==============================")
 print("CARREGANDO MODELO DE IA")
 print("==============================")
+
+
+def normalizar_timestamp(valor: datetime | str) -> datetime:
+    """Converte horários legados ou aware para UTC, sem perder o fuso."""
+    timestamp = valor if isinstance(valor, datetime) else datetime.fromisoformat(valor)
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=ZoneInfo("America/Sao_Paulo"))
+    return timestamp.astimezone(timezone.utc)
+
 
 MODELO_DUPLICIDADE = joblib.load(CAMINHO_MODELO_DUPLICIDADE)
 
@@ -118,9 +128,7 @@ def analisar_eventos(db: Session):
 
         for evento_anterior in historico:
             try:
-                ultimo_evento_por_veiculo[veiculo] = datetime.fromisoformat(
-                    evento_anterior.timestamp_evento
-                )
+                ultimo_evento_por_veiculo[veiculo] = normalizar_timestamp(evento_anterior.timestamp_evento)
                 break
             except ValueError:
                 continue
@@ -138,9 +146,7 @@ def analisar_eventos(db: Session):
     for evento in historico:
 
         try:
-            timestamp = datetime.fromisoformat(
-                evento.timestamp_evento
-            )
+            timestamp = normalizar_timestamp(evento.timestamp_evento)
 
         except ValueError:
             continue
@@ -275,6 +281,12 @@ def analisar_eventos(db: Session):
             ] = tempo_atual
 
         evento.processado = 1
+
+    # Registra quando a análise terminou para cada evento processado.
+    instante_processamento = datetime.now(timezone.utc)
+    for evento in eventos:
+        if evento.processado == 1 and evento.processado_em is None:
+            evento.processado_em = instante_processamento
 
     # ==========================================
     # SALVA ALTERAÇÕES
