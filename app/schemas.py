@@ -6,9 +6,52 @@ from pydantic import BaseModel
 # USUÁRIOS DAS CONCESSIONÁRIAS
 # =========================
 
+class ConcessionariaCreate(BaseModel):
+    codigo: str
+    nome: str
+    sigla: str
+    logo_url: str | None = None
+    valor_padrao: float = 5.0
+    ativa: bool = True
+
+
+class ConcessionariaResponse(BaseModel):
+    id: int
+    codigo: str
+    nome: str
+    sigla: str
+    logo_url: str | None = None
+    valor_padrao: float
+    ativa: bool
+
+    class Config:
+        from_attributes = True
+
+
+class PontoCapturaCreate(BaseModel):
+    codigo: str
+    faixa: int
+    sensor_id: str | None = None
+    concessionaria_id: int
+    ativo: bool = True
+
+
+class PontoCapturaResponse(BaseModel):
+    id: int
+    codigo: str
+    faixa: int
+    sensor_id: str | None = None
+    concessionaria_id: int
+    ativo: bool
+
+    class Config:
+        from_attributes = True
+
+
 class UsuarioConcessionariaResponse(BaseModel):
     id: int
     usuario: str
+    concessionaria_ref_id: int
     concessionaria_id: str
     concessionaria_nome: str
     faixas_permitidas: str
@@ -34,6 +77,7 @@ class EventoResponse(BaseModel):
     id_veiculo: str
     faixa: int
     timestamp_evento: str
+    ponto_captura_id: int | None = None
     sensor_id: str | None = None
     origem: str | None = None
     valor: float
