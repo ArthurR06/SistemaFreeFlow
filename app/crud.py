@@ -309,8 +309,16 @@ def criar_evento(db: Session, evento: schemas.EventoCreate):
             tzinfo=ZoneInfo("America/Sao_Paulo")
         )
 
+    uid_veiculo = evento.id_veiculo.strip().upper()
+    veiculo_cadastrado = (
+        db.query(models.Veiculo)
+        .filter(func.upper(models.Veiculo.uid_rfid) == uid_veiculo)
+        .first()
+    )
+
     db_evento = models.EventoPassagem(
-        id_veiculo=evento.id_veiculo,
+        id_veiculo=uid_veiculo,
+        veiculo_id=veiculo_cadastrado.id if veiculo_cadastrado else None,
         faixa=evento.faixa,
         timestamp_evento=timestamp_evento.astimezone(timezone.utc),
         recebido_em=datetime.now(timezone.utc),
