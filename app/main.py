@@ -483,14 +483,17 @@ FUSO_HORARIO_BRASIL = timezone(timedelta(hours=-3))
 
 
 def segundos_desde_evento(
-    timestamp_evento: str,
+    timestamp_evento: datetime | str,
     agora: datetime | None = None,
 ) -> int:
-    horario_evento = datetime.fromisoformat(timestamp_evento)
+    horario_evento = (
+        timestamp_evento
+        if isinstance(timestamp_evento, datetime)
+        else datetime.fromisoformat(timestamp_evento)
+    )
 
-    # O ESP32 envia o horário local de Brasília sem sufixo de fuso. Na
-    # Vercel, datetime.now() usa UTC; comparar os dois valores como datas
-    # ingênuas acrescentava três horas ao indicador do dashboard.
+    # Clientes antigos podem enviar horário local sem offset; normalize para Brasília.
+    # Novos dispositivos enviam UTC com sufixo Z.
     if horario_evento.tzinfo is None:
         horario_evento = horario_evento.replace(
             tzinfo=FUSO_HORARIO_BRASIL,
