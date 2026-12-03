@@ -96,7 +96,7 @@ try:
 
     if cobrancas_existentes == 0:
 
-        agora = datetime.now()
+        agora = datetime.now(timezone.utc)
 
         dados = [
             {
@@ -130,6 +130,7 @@ try:
                 origem="teste_portal",
                 valor=5.0,
                 processado=1,
+                processado_em=datetime.now(timezone.utc),
                 anomalia=None
             )
 
