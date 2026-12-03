@@ -90,24 +90,6 @@ class UsuarioConcessionaria(Base):
         index=True,
     )
 
-    # Campos legados mantidos temporariamente para compatibilidade.
-    concessionaria_id = Column(
-        String,
-        nullable=False,
-        index=True
-    )
-
-    concessionaria_nome = Column(
-        String,
-        nullable=False
-    )
-
-    # Lista armazenada como texto, por exemplo: "1,2"
-    faixas_permitidas = Column(
-        String,
-        nullable=False
-    )
-
     ativo = Column(
         Integer,
         nullable=False,
@@ -120,6 +102,7 @@ class UsuarioConcessionaria(Base):
     )
 
     concessionaria = relationship("Concessionaria", back_populates="usuarios")
+    logs_acesso = relationship("LogAcesso", back_populates="usuario_concessionaria")
 
 
 # ==========================================================
@@ -167,12 +150,6 @@ class LogAcesso(Base):
         index=True
     )
 
-    concessionaria_id = Column(
-        String,
-        nullable=True,
-        index=True
-    )
-
     sucesso = Column(
         Boolean,
         nullable=False
@@ -188,6 +165,8 @@ class LogAcesso(Base):
         nullable=False,
         default=lambda: datetime.now(timezone.utc)
     )
+
+    usuario_concessionaria = relationship("UsuarioConcessionaria", back_populates="logs_acesso")
 
 
 # ==========================================================

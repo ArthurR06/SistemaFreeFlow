@@ -857,7 +857,6 @@ async def admin_login(
             tipo_usuario="administrador",
             identificador=credencial.usuario,
             usuario_concessionaria_id=credencial.id,
-            concessionaria_id=credencial.concessionaria_id,
             sucesso=True,
             motivo="autenticado",
         )
@@ -869,17 +868,9 @@ async def admin_login(
                 detail="A concessionária vinculada ao usuário está inativa.",
             )
 
-        pontos = crud.listar_pontos_captura(
-            db,
-            concessionaria_id=concessionaria.id,
-        )
-        faixas_permitidas = sorted({ponto.faixa for ponto in pontos})
-
         request.session["admin_logado"] = True
         request.session["concessionaria_ref_id"] = concessionaria.id
         request.session["concessionaria_id"] = concessionaria.codigo
-        request.session["concessionaria_nome"] = concessionaria.nome
-        request.session["faixas_permitidas"] = faixas_permitidas
 
         return RedirectResponse(
             url="/dashboard",
@@ -896,11 +887,6 @@ async def admin_login(
         identificador=(usuario or "não informado"),
         usuario_concessionaria_id=(
             usuario_encontrado.id
-            if usuario_encontrado
-            else None
-        ),
-        concessionaria_id=(
-            usuario_encontrado.concessionaria_id
             if usuario_encontrado
             else None
         ),
