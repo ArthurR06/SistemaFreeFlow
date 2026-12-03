@@ -286,19 +286,19 @@ def filtrar_consulta_por_periodo(
     data_inicial: str | None,
     data_final: str | None,
 ):
+    # A coluna é DateTime; comparar com strings ISO pode excluir registros
+    # exatamente à meia-noite no SQLite (espaço vs. separador "T").
     if data_inicial:
-        consulta = consulta.filter(
-            coluna_timestamp >= f"{data_inicial}T00:00:00"
-        )
+        inicio = datetime.strptime(data_inicial, "%Y-%m-%d")
+        consulta = consulta.filter(coluna_timestamp >= inicio)
 
     if data_final:
         dia_seguinte = (
             datetime.strptime(data_final, "%Y-%m-%d").date()
             + timedelta(days=1)
-        ).isoformat()
-        consulta = consulta.filter(
-            coluna_timestamp < f"{dia_seguinte}T00:00:00"
         )
+        limite_exclusivo = datetime.combine(dia_seguinte, datetime.min.time())
+        consulta = consulta.filter(coluna_timestamp < limite_exclusivo)
 
     return consulta
 
