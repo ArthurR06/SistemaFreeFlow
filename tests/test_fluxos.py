@@ -124,7 +124,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
             evento_bloqueado = models.EventoPassagem(
                 id_veiculo=veiculo.placa,
                 faixa=1,
-                timestamp_evento=datetime.now().isoformat(timespec="seconds"),
+                timestamp_evento=datetime.now(timezone.utc),
                 valor=5.0,
                 processado=1,
                 anomalia="duplicidade",
@@ -770,7 +770,7 @@ class FluxosFreeFlowTest(unittest.TestCase):
                     models.EventoPassagem(
                         id_veiculo=id_veiculo,
                         faixa=1,
-                        timestamp_evento=timestamp_evento,
+                        timestamp_evento=datetime.fromisoformat(timestamp_evento),
                         valor=5.0,
                         processado=1,
                     )
