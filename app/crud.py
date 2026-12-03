@@ -337,9 +337,20 @@ def criar_evento(db: Session, evento: schemas.EventoCreate):
 
 
 # últimos eventos
-def listar_eventos(db: Session, limite: int = 20):
+def listar_eventos(
+    db: Session,
+    limite: int = 20,
+    ponto_captura_ids: list[int] | None = None,
+):
+    consulta = db.query(models.EventoPassagem)
+    if ponto_captura_ids is not None:
+        if not ponto_captura_ids:
+            return []
+        consulta = consulta.filter(
+            models.EventoPassagem.ponto_captura_id.in_(ponto_captura_ids)
+        )
     return (
-        db.query(models.EventoPassagem)
+        consulta
         .order_by(models.EventoPassagem.id.desc())
         .limit(limite)
         .all()
