@@ -1,9 +1,61 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Float, ForeignKey
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, Float, ForeignKey, Numeric
 from sqlalchemy.orm import relationship
 
 from app.database import Base
+
+
+# ==========================================================
+# CADASTRO DE CONCESSIONÁRIAS
+# ==========================================================
+
+class Concessionaria(Base):
+    __tablename__ = "concessionarias"
+
+    id = Column(Integer, primary_key=True, index=True)
+    codigo = Column(String, nullable=False, unique=True, index=True)
+    nome = Column(String, nullable=False)
+    sigla = Column(String, nullable=False)
+    logo_url = Column(String, nullable=True)
+    valor_padrao = Column(Numeric(10, 2), nullable=False, default=5.00)
+    ativa = Column(Boolean, nullable=False, default=True)
+    criado_em = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    usuarios = relationship("UsuarioConcessionaria", back_populates="concessionaria")
+    pontos_captura = relationship("PontoCaptura", back_populates="concessionaria")
+
+
+# ==========================================================
+# PONTOS DE CAPTURA
+# ==========================================================
+
+class PontoCaptura(Base):
+    __tablename__ = "pontos_captura"
+
+    id = Column(Integer, primary_key=True, index=True)
+    codigo = Column(String, nullable=False, unique=True, index=True)
+    faixa = Column(Integer, nullable=False)
+    sensor_id = Column(String, nullable=True)
+    concessionaria_id = Column(
+        Integer,
+        ForeignKey("concessionarias.id"),
+        nullable=False,
+        index=True,
+    )
+    ativo = Column(Boolean, nullable=False, default=True)
+    criado_em = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    concessionaria = relationship("Concessionaria", back_populates="pontos_captura")
+    eventos = relationship("EventoPassagem", back_populates="ponto_captura")
 
 
 # ==========================================================
@@ -31,6 +83,14 @@ class UsuarioConcessionaria(Base):
         nullable=False
     )
 
+    concessionaria_ref_id = Column(
+        Integer,
+        ForeignKey("concessionarias.id"),
+        nullable=False,
+        index=True,
+    )
+
+    # Campos legados mantidos temporariamente para compatibilidade.
     concessionaria_id = Column(
         String,
         nullable=False,
@@ -58,6 +118,8 @@ class UsuarioConcessionaria(Base):
         String,
         nullable=False
     )
+
+    concessionaria = relationship("Concessionaria", back_populates="usuarios")
 
 
 # ==========================================================
@@ -233,6 +295,13 @@ class EventoPassagem(Base):
         nullable=False
     )
 
+    ponto_captura_id = Column(
+        Integer,
+        ForeignKey("pontos_captura.id"),
+        nullable=True,
+        index=True,
+    )
+
     sensor_id = Column(
         String,
         nullable=True
@@ -257,6 +326,8 @@ class EventoPassagem(Base):
         String,
         nullable=True
     )
+
+    ponto_captura = relationship("PontoCaptura", back_populates="eventos")
 
 
 # ==========================================================
