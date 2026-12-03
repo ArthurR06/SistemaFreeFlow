@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, Column, DateTime, Integer, String, Float, ForeignKey, Numeric
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, synonym
 
 from app.database import Base
 
@@ -290,9 +290,24 @@ class EventoPassagem(Base):
         nullable=False
     )
 
+    # Horário real da passagem, armazenado com fuso (UTC no banco).
     timestamp_evento = Column(
-        String,
-        nullable=False
+        DateTime(timezone=True),
+        nullable=False,
+        index=True,
+    )
+    # Nome semântico novo; timestamp_evento permanece como alias de compatibilidade.
+    ocorrido_em = synonym("timestamp_evento")
+
+    # Horários de recebimento e processamento não são inferidos para dados antigos.
+    recebido_em = Column(
+        DateTime(timezone=True),
+        nullable=True,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    processado_em = Column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     ponto_captura_id = Column(
