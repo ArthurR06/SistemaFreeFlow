@@ -245,6 +245,11 @@ class Veiculo(Base):
         back_populates="veiculo"
     )
 
+    eventos_passagem = relationship(
+        "EventoPassagem",
+        back_populates="veiculo"
+    )
+
 
 # ==========================================================
 # EVENTOS DE PASSAGEM
@@ -259,9 +264,20 @@ class EventoPassagem(Base):
         index=True
     )
 
+    # UID RFID recebido do dispositivo, mantido para rastreabilidade.
     id_veiculo = Column(
         String,
-        nullable=False
+        nullable=False,
+        index=True,
+    )
+
+    # Vínculo opcional com o cadastro; leituras de tags ainda não cadastradas
+    # continuam registradas sem perder o UID original.
+    veiculo_id = Column(
+        Integer,
+        ForeignKey("veiculos.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
     )
 
     faixa = Column(
@@ -322,6 +338,7 @@ class EventoPassagem(Base):
     )
 
     ponto_captura = relationship("PontoCaptura", back_populates="eventos")
+    veiculo = relationship("Veiculo", back_populates="eventos_passagem")
 
 
 # ==========================================================
