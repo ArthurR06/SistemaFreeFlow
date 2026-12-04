@@ -17,6 +17,7 @@ import qrcode
 import secrets
 
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from urllib.parse import urlencode
 from barcode.writer import SVGWriter
 from starlette.middleware.sessions import SessionMiddleware
@@ -54,6 +55,22 @@ app.add_middleware(
     same_site="lax",
     https_only=COOKIE_SECURE,
 )
+
+
+FUSO_HORARIO_BRASILIA = ZoneInfo("America/Sao_Paulo")
+
+
+def formatar_data_hora_brasilia(valor: datetime | None) -> str:
+    """Apresenta timestamps no horário de Brasília sem alterar o valor persistido."""
+    if valor is None:
+        return "-"
+
+    if valor.tzinfo is None:
+        # Os campos timestamptz retornam valores com fuso; este fallback evita
+        # exibição inconsistente caso um valor legado sem tzinfo seja recebido.
+        valor = valor.replace(tzinfo=timezone.utc)
+
+    return valor.astimezone(FUSO_HORARIO_BRASILIA).strftime("%d/%m/%Y %H:%M:%S")
 
 
 def exigir_admin(request: Request) -> None:
@@ -2108,6 +2125,11 @@ def admin_cobrancas(
                         else "-"
                     ),
 
+                "data_hora_formatada":
+                    formatar_data_hora_brasilia(
+                        evento.timestamp_evento if evento else None
+                    ),
+
                 "faixa":
                     (
                         evento.faixa
@@ -2798,11 +2820,7 @@ def exportar_csv(
             [
                 evento.id_veiculo,
                 concessionaria,
-                (
-                    evento.timestamp_evento.isoformat()
-                    if isinstance(evento.timestamp_evento, datetime)
-                    else evento.timestamp_evento
-                ),
+                formatar_data_hora_brasilia(evento.timestamp_evento),
                 evento.valor,
                 status,
             ]
