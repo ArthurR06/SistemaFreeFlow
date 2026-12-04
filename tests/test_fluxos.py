@@ -918,10 +918,11 @@ class FluxosFreeFlowTest(unittest.TestCase):
             timeout=5,
         )
         self.assertEqual(csv_filtrado.status_code, 200)
-        self.assertIn("2026-08-25T00:00:00", csv_filtrado.text)
-        self.assertIn("2026-09-29T23:59:59", csv_filtrado.text)
-        self.assertNotIn("2026-08-24T23:59:59", csv_filtrado.text)
-        self.assertNotIn("2026-09-30T00:00:00", csv_filtrado.text)
+        # O CSV apresenta os timestamps no horário de Brasília (UTC-3).
+        self.assertIn("24/08/2026 21:00:00", csv_filtrado.text)
+        self.assertIn("29/09/2026 20:59:59", csv_filtrado.text)
+        self.assertNotIn("24/08/2026 20:59:59", csv_filtrado.text)
+        self.assertNotIn("29/09/2026 21:00:00", csv_filtrado.text)
 
         data_invalida = sessao.get(
             f"{self.base_url}/dashboard-data",
