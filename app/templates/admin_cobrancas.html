@@ -120,7 +120,7 @@
               <div class="history">
                 {% for cobranca in item.historico %}
                   <div class="history-item">
-                    <div><strong>Passagem #{{ cobranca.id }}</strong><small>{{ cobranca.timestamp_evento }}</small></div>
+                    <div><strong>Passagem #{{ cobranca.id }}</strong><small>{{ cobranca.data_hora_formatada }}</small></div>
                     <strong>R$ {{ "%.2f"|format(cobranca.valor|float)|replace(".", ",") }}</strong>
                     {% if cobranca.status == "pago" %}
                       <span class="status ok">Pago</span>
