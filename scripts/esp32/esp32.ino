@@ -594,6 +594,9 @@ void loop() {
   String uidLido =
     lerUID();
 
+  unsigned long agora =
+    millis();
+
   // Marca a captura após a leitura completa do UID RFID.
   unsigned long instanteCapturaMicros = micros();
   String timestampCaptura = pegarTimestamp();
@@ -603,10 +606,6 @@ void loop() {
     delay(20);
     return;
   }
-
-  unsigned long agora =
-    millis();
-
 
   Serial.println("");
 
