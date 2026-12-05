@@ -55,13 +55,16 @@ async def medir_latencia_requisicoes(request: Request, call_next):
     if monitorar and inicio is not None:
         duracao_ms = (perf_counter() - inicio) * 1000
         response.headers["Server-Timing"] = f"app;dur={duracao_ms:.3f}"
-        print(
-            "LATENCIA_HTTP "
-            f"metodo={request.method} "
-            f"rota={request.url.path} "
-            f"status={response.status_code} "
-            f"duracao_ms={duracao_ms:.3f}"
-        )
+        # O POST ocorre por passagem; o GET do dashboard consulta periodicamente
+        # e expõe seu tempo pelo cabeçalho sem gerar um log a cada segundo.
+        if request.url.path == "/evento":
+            print(
+                "LATENCIA_HTTP "
+                f"metodo={request.method} "
+                f"rota={request.url.path} "
+                f"status={response.status_code} "
+                f"duracao_ms={duracao_ms:.3f}"
+            )
 
     return response
 
