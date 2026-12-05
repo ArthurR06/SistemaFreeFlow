@@ -291,7 +291,11 @@ def inicializar_usuarios_concessionarias(db: Session, registros: list[dict]):
 # ==========================================================
 
 # cria evento
-def criar_evento(db: Session, evento: schemas.EventoCreate):
+def criar_evento(
+    db: Session,
+    evento: schemas.EventoCreate,
+    recebido_em: datetime | None = None,
+):
     inicio_criacao_evento = perf_counter()
     ponto = buscar_ponto_captura(db, faixa=evento.faixa, sensor_id=evento.sensor_id)
     if not ponto:
@@ -323,7 +327,7 @@ def criar_evento(db: Session, evento: schemas.EventoCreate):
         veiculo_id=veiculo_cadastrado.id if veiculo_cadastrado else None,
         faixa=evento.faixa,
         timestamp_evento=timestamp_evento.astimezone(timezone.utc),
-        recebido_em=datetime.now(timezone.utc),
+        recebido_em=recebido_em or datetime.now(timezone.utc),
         ponto_captura_id=ponto.id,
         sensor_id=evento.sensor_id,
         origem=evento.origem,
