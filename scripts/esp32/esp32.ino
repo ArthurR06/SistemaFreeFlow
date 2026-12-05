@@ -377,11 +377,11 @@ void enviarEvento(String uid, String timestamp, unsigned long instanteCapturaMic
   unsigned long capturaAteRespostaMicros = micros() - instanteCapturaMicros;
 
   Serial.printf(
-    "LATENCIA_POST_MS=%.3f\\n",
+    "LATENCIA_POST_MS=%.3f\n",
     duracaoPostMicros / 1000.0
   );
   Serial.printf(
-    "LATENCIA_CAPTURA_ATE_RESPOSTA_MS=%.3f\\n",
+    "LATENCIA_CAPTURA_ATE_RESPOSTA_MS=%.3f\n",
     capturaAteRespostaMicros / 1000.0
   );
 
