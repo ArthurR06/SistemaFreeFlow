@@ -22,7 +22,7 @@ A instrumentação é somente observacional:
 | `Tempo da IA` | Tempo da inferência do Isolation Forest, quando acionado |
 | `Tempo total da análise` | Duração da rotina de análise, incluindo consultas, classificação e gravação das alterações |
 | `LATENCIA_HTTP` em `POST /evento` | Duração da requisição de passagem medida pelo middleware do backend |
-| `LATENCIA_HTTP` em `GET /dashboard-data` | Duração do processamento da consulta do dashboard no backend |
+| `Server-Timing` em `GET /dashboard-data` | Duração do processamento da consulta do dashboard no backend, enviada no cabeçalho HTTP e lida pelo navegador sem gerar log periódico |
 | `[LATENCIA_FREEFLOW]` no navegador | Dados do evento, diferença entre captura e recebimento/processamento e tempo entre captura e exibição na tela |
 | `consulta_dashboard_ms` | Tempo observado pelo navegador para solicitar e receber os dados do dashboard, incluindo leitura do corpo JSON |
 | `render_dashboard_ms` | Tempo aproximado até o navegador concluir a renderização após receber os dados |
@@ -98,7 +98,7 @@ Os principais registros são:
 - `LATENCIA_DB_CRIAR_EVENTO`;
 - `LATENCIA_EVENTO`;
 - `LATENCIA_HTTP` com rota `/evento`;
-- `LATENCIA_HTTP` com rota `/dashboard-data`;
+- cabeçalho `Server-Timing` com a duração do endpoint `/dashboard-data`, registrado no objeto do navegador;
 - `Tempo da IA`;
 - `Tempo total da análise`.
 
