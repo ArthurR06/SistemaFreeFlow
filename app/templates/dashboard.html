@@ -187,6 +187,9 @@
         if (!adicionarPeriodo(parametros)) return;
         const url = parametros.size ? `/dashboard-data?${parametros}` : "/dashboard-data";
         const resposta = await fetch(url,{cache:"no-store"});
+        const cabecalhoServerTiming = resposta.headers.get("Server-Timing") || "";
+        const tempoBackendDashboard = cabecalhoServerTiming.match(/dur=([0-9.]+)/);
+        const tempoBackendDashboardMs = tempoBackendDashboard ? Number(tempoBackendDashboard[1]) : null;
         if (resposta.status === 401) { window.location.href="/admin/login"; return; }
         if (!resposta.ok) throw new Error("Falha ao carregar dashboard");
         const dados = await resposta.json();
@@ -245,6 +248,7 @@
                 recebimento_ate_processamento_ms: Number.isFinite(recebimentoMs) && Number.isFinite(processamentoMs) ? processamentoMs - recebimentoMs : null,
                 captura_ate_exibicao_ms: instanteExibicaoMs - capturaMs,
                 consulta_dashboard_ms: Number(tempoConsultaDashboardMs.toFixed(3)),
+                backend_dashboard_ms: tempoBackendDashboardMs,
                 render_dashboard_ms: Number(tempoRenderDashboardMs.toFixed(3)),
                 intervalo_atualizacao_configurado_ms: intervaloAtualizacao,
                 observacao: "Captura e navegador precisam estar com relogios sincronizados."
