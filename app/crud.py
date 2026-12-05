@@ -2,7 +2,6 @@
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
-from time import perf_counter
 
 from app import models, schemas
 from app.security import gerar_hash_senha, verificar_senha
@@ -291,12 +290,7 @@ def inicializar_usuarios_concessionarias(db: Session, registros: list[dict]):
 # ==========================================================
 
 # cria evento
-def criar_evento(
-    db: Session,
-    evento: schemas.EventoCreate,
-    recebido_em: datetime | None = None,
-):
-    inicio_criacao_evento = perf_counter()
+def criar_evento(db: Session, evento: schemas.EventoCreate):
     ponto = buscar_ponto_captura(db, faixa=evento.faixa, sensor_id=evento.sensor_id)
     if not ponto:
         raise LookupError(
@@ -327,7 +321,7 @@ def criar_evento(
         veiculo_id=veiculo_cadastrado.id if veiculo_cadastrado else None,
         faixa=evento.faixa,
         timestamp_evento=timestamp_evento.astimezone(timezone.utc),
-        recebido_em=recebido_em or datetime.now(timezone.utc),
+        recebido_em=datetime.now(timezone.utc),
         ponto_captura_id=ponto.id,
         sensor_id=evento.sensor_id,
         origem=evento.origem,
@@ -337,13 +331,6 @@ def criar_evento(
     db.add(db_evento)
     db.commit()
     db.refresh(db_evento)
-
-    tempo_criacao_ms = (perf_counter() - inicio_criacao_evento) * 1000
-    print(
-        "LATENCIA_DB_CRIAR_EVENTO "
-        f"event_id={db_evento.id} "
-        f"duracao_ms={tempo_criacao_ms:.3f}"
-    )
 
     return db_evento
 

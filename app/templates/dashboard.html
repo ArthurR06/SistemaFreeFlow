@@ -133,9 +133,6 @@
     let filtroAtual = "todos";
     let intervaloAtualizacao = 1000;
     let timerAtualizacao = null;
-    // Instrumentação acadêmica: mede eventos novos exibidos após a primeira carga.
-    const eventosLatenciaRegistrados = new Set();
-    let primeiraCargaDashboard = true;
     const moeda = valor => Number(valor || 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
     // Datas recebidas do backend em ISO 8601/UTC são exibidas no fuso oficial do projeto.
     const formatarDataHoraBrasilia = valor => {
@@ -182,30 +179,13 @@
     }
     async function carregarDashboard() {
       try {
-        const inicioConsultaDashboard = performance.now();
         const parametros = new URLSearchParams();
         if (!adicionarPeriodo(parametros)) return;
         const url = parametros.size ? `/dashboard-data?${parametros}` : "/dashboard-data";
         const resposta = await fetch(url,{cache:"no-store"});
-        const cabecalhoServerTiming = resposta.headers.get("Server-Timing") || "";
-        const tempoBackendDashboard = cabecalhoServerTiming.match(/dur=([0-9.]+)/);
-        const tempoBackendDashboardMs = tempoBackendDashboard ? Number(tempoBackendDashboard[1]) : null;
         if (resposta.status === 401) { window.location.href="/admin/login"; return; }
         if (!resposta.ok) throw new Error("Falha ao carregar dashboard");
         const dados = await resposta.json();
-        const tempoConsultaDashboardMs = performance.now() - inicioConsultaDashboard;
-        const inicioRenderDashboard = performance.now();
-        const eventosRecebidosParaMedicao = dados.eventos || [];
-        const primeiraCargaDaPagina = primeiraCargaDashboard;
-        const eventosNovosParaMedicao = [];
-        eventosRecebidosParaMedicao.forEach(evento => {
-          if (evento.id === undefined || evento.id === null) return;
-          if (!eventosLatenciaRegistrados.has(evento.id)) {
-            eventosLatenciaRegistrados.add(evento.id);
-            if (!primeiraCargaDaPagina) eventosNovosParaMedicao.push(evento);
-          }
-        });
-        primeiraCargaDashboard = false;
         intervaloAtualizacao = (Number(dados.refresh_segundos) || 1) * 1000;
         document.getElementById("refreshTexto").textContent = `Atualizando a cada ${dados.refresh_segundos || 1}s`;
         document.getElementById("mensagemAtualizacao").textContent = dados.mensagem_atualizacao;
@@ -226,36 +206,6 @@
           <tr><td>${escapar(evento.id_veiculo)}</td><td>${escapar(concessionariaNome)}</td><td>${escapar(formatarDataHoraBrasilia(evento.timestamp_evento))}</td><td>${moeda(evento.valor)}</td><td><span class="badge ${evento.anomalia ? "alert" : "ok"}">${evento.anomalia ? nomeAnomalia(evento.anomalia) : "OK"}</span></td></tr>`).join("") : '<tr><td colspan="5" class="empty">Nenhum evento encontrado.</td></tr>';
         const duplicidades = dados.duplicidades_recentes || [];
         document.getElementById("lista_duplicidades").innerHTML = duplicidades.length ? duplicidades.map(item => `<li>${escapar(item.id_veiculo)} · ${escapar(formatarDataHoraBrasilia(item.timestamp_evento))}</li>`).join("") : "<li>Nenhuma duplicidade recente.</li>";
-
-        // Aguarda dois ciclos de renderização para aproximar o instante em que o resultado ficou visível.
-        if (eventosNovosParaMedicao.length) {
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-            const instanteExibicaoMs = Date.now();
-            const tempoRenderDashboardMs = performance.now() - inicioRenderDashboard;
-            eventosNovosParaMedicao.forEach(evento => {
-              const capturaMs = Date.parse(evento.timestamp_evento);
-              const recebimentoMs = Date.parse(evento.recebido_em);
-              const processamentoMs = Date.parse(evento.processado_em);
-              if (!Number.isFinite(capturaMs)) return;
-
-              console.info("[LATENCIA_FREEFLOW]", {
-                event_id: evento.id,
-                faixa: evento.faixa,
-                captura_utc: evento.timestamp_evento,
-                recebido_em_utc: evento.recebido_em || null,
-                processado_em_utc: evento.processado_em || null,
-                captura_ate_recebimento_ms: Number.isFinite(recebimentoMs) ? recebimentoMs - capturaMs : null,
-                recebimento_ate_processamento_ms: Number.isFinite(recebimentoMs) && Number.isFinite(processamentoMs) ? processamentoMs - recebimentoMs : null,
-                captura_ate_exibicao_ms: instanteExibicaoMs - capturaMs,
-                consulta_dashboard_ms: Number(tempoConsultaDashboardMs.toFixed(3)),
-                backend_dashboard_ms: tempoBackendDashboardMs,
-                render_dashboard_ms: Number(tempoRenderDashboardMs.toFixed(3)),
-                intervalo_atualizacao_configurado_ms: intervaloAtualizacao,
-                observacao: "Captura e navegador precisam estar com relogios sincronizados."
-              });
-            });
-          }));
-        }
       } catch (erro) {
         console.error(erro);
         document.getElementById("mensagemAtualizacao").textContent = "Não foi possível atualizar os dados.";

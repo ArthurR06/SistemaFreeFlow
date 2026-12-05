@@ -17,7 +17,6 @@ import qrcode
 import secrets
 
 from datetime import datetime, timedelta, timezone
-from time import perf_counter
 from zoneinfo import ZoneInfo
 from urllib.parse import urlencode
 from barcode.writer import SVGWriter
@@ -43,30 +42,6 @@ from app.config import (
 app = FastAPI(
     title="FreeFlow"
 )
-
-
-@app.middleware("http")
-async def medir_latencia_requisicoes(request: Request, call_next):
-    """Registra duração de requisições do fluxo de passagem e do dashboard."""
-    monitorar = request.url.path in {"/evento", "/dashboard-data"}
-    inicio = perf_counter() if monitorar else None
-    response = await call_next(request)
-
-    if monitorar and inicio is not None:
-        duracao_ms = (perf_counter() - inicio) * 1000
-        response.headers["Server-Timing"] = f"app;dur={duracao_ms:.3f}"
-        # O POST ocorre por passagem; o GET do dashboard consulta periodicamente
-        # e expõe seu tempo pelo cabeçalho sem gerar um log a cada segundo.
-        if request.url.path == "/evento":
-            print(
-                "LATENCIA_HTTP "
-                f"metodo={request.method} "
-                f"rota={request.url.path} "
-                f"status={response.status_code} "
-                f"duracao_ms={duracao_ms:.3f}"
-            )
-
-    return response
 
 app.mount(
     "/static",
@@ -628,31 +603,21 @@ def criar_evento(
     _dispositivo: None = Depends(validar_chave_esp32),
     db: Session = Depends(get_db)
 ):
-    inicio_backend = perf_counter()
-    instante_recebimento_utc = datetime.now(timezone.utc)
-
 
     # ======================================
     # 1. SALVA A PASSAGEM
     # ======================================
 
-    inicio_persistencia = perf_counter()
     try:
-        novo_evento = crud.criar_evento(
-            db,
-            evento,
-            recebido_em=instante_recebimento_utc,
-        )
+        novo_evento = crud.criar_evento(db, evento)
     except LookupError as erro:
         raise HTTPException(status_code=422, detail=str(erro)) from erro
-    tempo_persistencia_inicial_ms = (perf_counter() - inicio_persistencia) * 1000
 
 
     # ======================================
     # 2. ANALISA IMEDIATAMENTE
     # ======================================
 
-    inicio_analise = perf_counter()
     ponto_evento = (
         db.query(models.PontoCaptura)
         .filter(models.PontoCaptura.id == novo_evento.ponto_captura_id)
@@ -666,7 +631,6 @@ def criar_evento(
         db,
         ponto_captura_ids=ids_pontos_tenant,
     )
-    tempo_analise_total_ms = (perf_counter() - inicio_analise) * 1000
 
     db.refresh(
         novo_evento
@@ -676,9 +640,6 @@ def criar_evento(
     # ======================================
     # 3. SOMENTE PASSAGEM NORMAL PODE GERAR COBRANÇA
     # ======================================
-
-    inicio_cobranca = perf_counter()
-    cobranca_gerada = False
 
     if novo_evento.anomalia is None:
 
@@ -728,7 +689,6 @@ def criar_evento(
             )
 
             db.commit()
-            cobranca_gerada = True
 
 
             print("")
@@ -754,19 +714,6 @@ def criar_evento(
         )
         print("==============================")
 
-
-    tempo_cobranca_ms = (perf_counter() - inicio_cobranca) * 1000
-    tempo_backend_ms = (perf_counter() - inicio_backend) * 1000
-    print(
-        "LATENCIA_EVENTO "
-        f"event_id={novo_evento.id} "
-        f"persistencia_inicial_ms={tempo_persistencia_inicial_ms:.3f} "
-        f"analise_eventos_ms={tempo_analise_total_ms:.3f} "
-        f"finalizacao_cobranca_ms={tempo_cobranca_ms:.3f} "
-        f"backend_ate_resposta_ms={tempo_backend_ms:.3f} "
-        f"anomalia={novo_evento.anomalia or 'normal'} "
-        f"cobranca={'gerada' if cobranca_gerada else 'bloqueada_ou_nao_aplicavel'}"
-    )
 
     return novo_evento
 
@@ -2678,9 +2625,6 @@ def dashboard_data(
 
             {
 
-                "id":
-                    evento.id,
-
                 "id_veiculo":
                     evento.id_veiculo,
 
@@ -2689,12 +2633,6 @@ def dashboard_data(
 
                 "timestamp_evento":
                     evento.timestamp_evento,
-
-                "recebido_em":
-                    evento.recebido_em,
-
-                "processado_em":
-                    evento.processado_em,
 
                 "valor":
                     evento.valor,
