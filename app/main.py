@@ -626,6 +626,7 @@ def criar_evento(
     db: Session = Depends(get_db)
 ):
     inicio_backend = perf_counter()
+    instante_recebimento_utc = datetime.now(timezone.utc)
 
 
     # ======================================
@@ -634,7 +635,11 @@ def criar_evento(
 
     inicio_persistencia = perf_counter()
     try:
-        novo_evento = crud.criar_evento(db, evento)
+        novo_evento = crud.criar_evento(
+            db,
+            evento,
+            recebido_em=instante_recebimento_utc,
+        )
     except LookupError as erro:
         raise HTTPException(status_code=422, detail=str(erro)) from erro
     tempo_persistencia_inicial_ms = (perf_counter() - inicio_persistencia) * 1000
