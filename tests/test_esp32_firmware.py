@@ -28,6 +28,19 @@ class FirmwareESP32Test(unittest.TestCase):
         self.assertIn("#define FREEFLOW_API_KEY", exemplo)
         self.assertIn("#define FREEFLOW_API_URL", exemplo)
 
+    def test_firmware_registra_latencia_e_timestamp_com_milissegundos(self):
+        firmware = (
+            BASE_DIR / "scripts" / "esp32" / "esp32.ino"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("#include <sys/time.h>", firmware)
+        self.assertIn("gettimeofday(&agora, nullptr)", firmware)
+        self.assertIn('"%s.%03ldZ"', firmware)
+        self.assertIn("LATENCIA_POST_MS=", firmware)
+        self.assertIn("LATENCIA_CAPTURA_ATE_RESPOSTA_MS=", firmware)
+        self.assertIn("unsigned long instanteCapturaMicros = micros();", firmware)
+        self.assertIn("timestampCaptura,", firmware)
+
     def test_firmware_envia_evento_para_api_https_com_chave(self):
         firmware = (
             BASE_DIR / "scripts" / "esp32" / "esp32.ino"

@@ -3,6 +3,7 @@
 #include <SPI.h>
 #include <MFRC522.h>
 #include <time.h>
+#include <sys/time.h>
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
 #include "secrets.h"
@@ -122,29 +123,40 @@ void identificarFaixa() {
 
 String pegarTimestamp() {
 
-  struct tm timeinfo;
-
-  if (!getLocalTime(&timeinfo)) {
-
+  // Usa o relógio sincronizado por NTP em UTC e preserva milissegundos.
+  struct timeval agora;
+  if (gettimeofday(&agora, nullptr) != 0 || agora.tv_sec < 1700000000) {
     Serial.println(
       "ERRO: horario NTP indisponivel. Evento nao enviado."
     );
-
     return "";
   }
 
-  char buffer[26];
+  struct tm timeinfo;
+  if (gmtime_r(&agora.tv_sec, &timeinfo) == nullptr) {
+    Serial.println("ERRO: nao foi possivel converter o horario UTC.");
+    return "";
+  }
 
+  char base[24];
   strftime(
+    base,
+    sizeof(base),
+    "%Y-%m-%dT%H:%M:%S",
+    &timeinfo
+  );
+
+  char buffer[40];
+  snprintf(
     buffer,
     sizeof(buffer),
-    "%Y-%m-%dT%H:%M:%SZ",
-    &timeinfo
+    "%s.%03ldZ",
+    base,
+    static_cast<long>(agora.tv_usec / 1000)
   );
 
   return String(buffer);
 }
-
 
 // ==========================================
 // CONVERTE UID RFID PARA STRING
@@ -222,7 +234,7 @@ void conectarWiFi() {
 // ENVIA EVENTO PARA O FASTAPI
 // ==========================================
 
-void enviarEvento(String uid) {
+void enviarEvento(String uid, String timestamp, unsigned long instanteCapturaMicros) {
 
   if (
     WiFi.status() != WL_CONNECTED
@@ -254,9 +266,6 @@ void enviarEvento(String uid) {
   http.setConnectTimeout(15000);
   http.setTimeout(15000);
 
-
-  String timestamp =
-    pegarTimestamp();
 
   if (timestamp.length() == 0) {
     Serial.println("Passagem cancelada: horario NTP indisponivel.");
@@ -303,6 +312,9 @@ void enviarEvento(String uid) {
   Serial.println(uid);
 
   Serial.print("Horario: ");
+  Serial.println(timestamp);
+
+  Serial.print("CAPTURA_UTC: ");
   Serial.println(timestamp);
 
   Serial.println("");
@@ -358,9 +370,20 @@ void enviarEvento(String uid) {
   );
 
 
+  unsigned long inicioPostMicros = micros();
   int codigoResposta =
     http.POST(json);
+  unsigned long duracaoPostMicros = micros() - inicioPostMicros;
+  unsigned long capturaAteRespostaMicros = micros() - instanteCapturaMicros;
 
+  Serial.printf(
+    "LATENCIA_POST_MS=%.3f\n",
+    duracaoPostMicros / 1000.0
+  );
+  Serial.printf(
+    "LATENCIA_CAPTURA_ATE_RESPOSTA_MS=%.3f\n",
+    capturaAteRespostaMicros / 1000.0
+  );
 
   Serial.print("HTTP: ");
   Serial.println(codigoResposta);
@@ -571,10 +594,18 @@ void loop() {
   String uidLido =
     lerUID();
 
-
   unsigned long agora =
     millis();
 
+  // Marca a captura após a leitura completa do UID RFID.
+  unsigned long instanteCapturaMicros = micros();
+  String timestampCaptura = pegarTimestamp();
+  if (timestampCaptura.length() == 0) {
+    rfid.PICC_HaltA();
+    rfid.PCD_StopCrypto1();
+    delay(20);
+    return;
+  }
 
   Serial.println("");
 
@@ -631,7 +662,9 @@ void loop() {
   // ========================================
 
   enviarEvento(
-    uidLido
+    uidLido,
+    timestampCaptura,
+    instanteCapturaMicros
   );
 
 
