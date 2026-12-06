@@ -97,8 +97,9 @@ class UsuarioConcessionaria(Base):
     )
 
     criado_em = Column(
-        String,
-        nullable=False
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
     )
 
     concessionaria = relationship("Concessionaria", back_populates="usuarios")
@@ -381,8 +382,9 @@ class Cobranca(Base):
     )
 
     timestamp_criacao = Column(
-        String,
-        nullable=False
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
     )
 
     veiculo = relationship(

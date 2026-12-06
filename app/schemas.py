@@ -55,7 +55,7 @@ class UsuarioConcessionariaResponse(BaseModel):
     usuario: str
     concessionaria_ref_id: int
     ativo: int
-    criado_em: str
+    criado_em: datetime
 
     class Config:
         from_attributes = True
@@ -145,7 +145,7 @@ class CobrancaResponse(BaseModel):
     veiculo_id: int
     valor: float
     status: str
-    timestamp_criacao: str
+    timestamp_criacao: datetime
 
     class Config:
         from_attributes = True

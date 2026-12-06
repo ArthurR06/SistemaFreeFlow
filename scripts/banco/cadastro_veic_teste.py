@@ -1,5 +1,4 @@
 from sqlalchemy.orm import sessionmaker
-from datetime import datetime
 
 from app.database import engine
 from app import models
@@ -207,12 +206,6 @@ try:
             veiculo_id=veiculo.id,
             valor=evento.valor,
             status="pendente",
-            timestamp_criacao=(
-                datetime.now()
-                .isoformat(
-                    timespec="seconds"
-                )
-            )
         )
 
 

@@ -144,9 +144,6 @@ try:
                 veiculo_id=veiculo.id,
                 valor=5.0,
                 status=item["status"],
-                timestamp_criacao=datetime.now().isoformat(
-                    timespec="seconds"
-                )
             )
 
             db.add(cobranca)
@@ -175,4 +172,3 @@ try:
 finally:
 
     db.close()
-    

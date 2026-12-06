@@ -126,7 +126,6 @@ class FluxosFreeFlowTest(unittest.TestCase):
                         veiculo_id=veiculo.id,
                         valor=valor,
                         status="pendente",
-                        timestamp_criacao=datetime.now().isoformat(timespec="seconds"),
                     )
                 )
             evento_bloqueado = models.EventoPassagem(
@@ -145,7 +144,6 @@ class FluxosFreeFlowTest(unittest.TestCase):
                 veiculo_id=veiculo.id,
                 valor=5.0,
                 status="pendente",
-                timestamp_criacao=datetime.now().isoformat(timespec="seconds"),
             )
             db.add(cobranca_bloqueada)
             db.flush()
@@ -156,7 +154,6 @@ class FluxosFreeFlowTest(unittest.TestCase):
                     senha_hash=gerar_hash_senha("senha-teste-conectavia"),
                     concessionaria_ref_id=concessionaria_a.id,
                     ativo=1,
-                    criado_em=datetime.now().isoformat(timespec="seconds"),
                 )
             )
             db.add(
@@ -165,7 +162,6 @@ class FluxosFreeFlowTest(unittest.TestCase):
                     senha_hash=gerar_hash_senha("senha-teste-rotalink"),
                     concessionaria_ref_id=concessionaria_b.id,
                     ativo=1,
-                    criado_em=datetime.now().isoformat(timespec="seconds"),
                 )
             )
             db.commit()
@@ -849,16 +845,18 @@ class FluxosFreeFlowTest(unittest.TestCase):
 
         with SessionLocal() as db:
             for id_veiculo, timestamp_evento in (
-                ("FORAANT", "2026-08-24T23:59:59"),
-                ("INICIO", "2026-08-25T00:00:00"),
-                ("FINAL", "2026-09-29T23:59:59"),
-                ("FORAPOS", "2026-09-30T00:00:00"),
+                ("FORAANT", "2026-08-24T23:59:59-03:00"),
+                ("INICIO", "2026-08-25T00:00:00-03:00"),
+                ("FINAL", "2026-09-29T23:59:59-03:00"),
+                ("FORAPOS", "2026-09-30T00:00:00-03:00"),
             ):
                 db.add(
                     models.EventoPassagem(
                         id_veiculo=id_veiculo,
                         faixa=1,
-                        timestamp_evento=datetime.fromisoformat(timestamp_evento),
+                        timestamp_evento=datetime.fromisoformat(timestamp_evento).astimezone(
+                            timezone.utc
+                        ),
                         ponto_captura_id=self.ponto_conectavia_id,
                         valor=5.0,
                         processado=1,
@@ -918,11 +916,11 @@ class FluxosFreeFlowTest(unittest.TestCase):
             timeout=5,
         )
         self.assertEqual(csv_filtrado.status_code, 200)
-        # O CSV apresenta os timestamps no horário de Brasília (UTC-3).
-        self.assertIn("24/08/2026 21:00:00", csv_filtrado.text)
-        self.assertIn("29/09/2026 20:59:59", csv_filtrado.text)
-        self.assertNotIn("24/08/2026 20:59:59", csv_filtrado.text)
-        self.assertNotIn("29/09/2026 21:00:00", csv_filtrado.text)
+        # O filtro e os horários do CSV seguem o dia civil de Brasília.
+        self.assertIn("25/08/2026 00:00:00", csv_filtrado.text)
+        self.assertIn("29/09/2026 23:59:59", csv_filtrado.text)
+        self.assertNotIn("24/08/2026 23:59:59", csv_filtrado.text)
+        self.assertNotIn("30/09/2026 00:00:00", csv_filtrado.text)
 
         data_invalida = sessao.get(
             f"{self.base_url}/dashboard-data",
