@@ -49,6 +49,7 @@
     .badge { display:inline-flex; padding:5px 8px; border-radius:999px; font-size:11px; font-weight:800; }
     .badge.ok { color:#7ce8ae; background:var(--green-soft); }
     .badge.alert { color:#ffd180; background:rgba(255,189,89,.12); }
+    .badge.processing { color:#acd6ff; background:rgba(106,171,232,.16); }
     .side { display:grid; gap:18px; }
     .side .panel { padding:20px; }
     .side h2 { margin-bottom:17px; }
@@ -148,9 +149,14 @@
     };
     const escapar = valor => String(valor ?? "-").replace(/[&<>"']/g, caractere => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"})[caractere]);
     const nomeAnomalia = anomalia => ({duplicidade:"Duplicidade",timestamp_invalido:"Timestamp inválido",ia_anomalia:"Anomalia de IA"})[anomalia] || "Anomalia";
+    function statusPassagem(evento) {
+      if (evento.processado !== 1) return { texto: "Processando", classe: "processing" };
+      if (evento.anomalia) return { texto: nomeAnomalia(evento.anomalia), classe: "alert" };
+      return { texto: "OK", classe: "ok" };
+    }
     function filtrar(eventos) {
-      if (filtroAtual === "duplicidade") return eventos.filter(item => item.anomalia === "duplicidade");
-      if (filtroAtual === "ok") return eventos.filter(item => item.anomalia === null);
+      if (filtroAtual === "duplicidade") return eventos.filter(item => item.processado === 1 && item.anomalia === "duplicidade");
+      if (filtroAtual === "ok") return eventos.filter(item => item.processado === 1 && item.anomalia === null);
       return eventos;
     }
     function periodoSelecionado() {
@@ -200,10 +206,18 @@
         document.getElementById("ultima_id").textContent = ultima.id_veiculo;
         document.getElementById("ultimo_horario").textContent = formatarDataHoraBrasilia(ultima.timestamp_evento);
         document.getElementById("ultimo_valor").textContent = moeda(ultima.valor);
-        document.getElementById("ultima_anomalia").textContent = ultima.id_veiculo === "-" ? "-" : (ultima.anomalia ? nomeAnomalia(ultima.anomalia) : "OK");
+        document.getElementById("ultima_anomalia").textContent = ultima.id_veiculo === "-" ? "-" : statusPassagem(ultima).texto;
         const eventos = filtrar(dados.eventos || []);
-        document.getElementById("tabela_eventos").innerHTML = eventos.length ? eventos.map(evento => `
-          <tr><td>${escapar(evento.id_veiculo)}</td><td>${escapar(concessionariaNome)}</td><td>${escapar(formatarDataHoraBrasilia(evento.timestamp_evento))}</td><td>${moeda(evento.valor)}</td><td><span class="badge ${evento.anomalia ? "alert" : "ok"}">${evento.anomalia ? nomeAnomalia(evento.anomalia) : "OK"}</span></td></tr>`).join("") : '<tr><td colspan="5" class="empty">Nenhum evento encontrado.</td></tr>';
+        document.getElementById("tabela_eventos").innerHTML = eventos.length ? eventos.map(evento => {
+          const status = statusPassagem(evento);
+          return `<tr>
+            <td>${escapar(evento.id_veiculo)}</td>
+            <td>${escapar(concessionariaNome)}</td>
+            <td>${escapar(formatarDataHoraBrasilia(evento.timestamp_evento))}</td>
+            <td>${moeda(evento.valor)}</td>
+            <td><span class="badge ${status.classe}">${status.texto}</span></td>
+          </tr>`;
+        }).join("") : '<tr><td colspan="5" class="empty">Nenhum evento encontrado.</td></tr>';
         const duplicidades = dados.duplicidades_recentes || [];
         document.getElementById("lista_duplicidades").innerHTML = duplicidades.length ? duplicidades.map(item => `<li>${escapar(item.id_veiculo)} · ${escapar(formatarDataHoraBrasilia(item.timestamp_evento))}</li>`).join("") : "<li>Nenhuma duplicidade recente.</li>";
       } catch (erro) {

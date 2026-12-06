@@ -2293,7 +2293,8 @@ def dashboard_data(
     eventos_todos = (
         consulta_eventos
         .order_by(
-            models.EventoPassagem.id.desc()
+            models.EventoPassagem.timestamp_evento.desc(),
+            models.EventoPassagem.id.desc(),
         )
         .all()
     )
@@ -2309,64 +2310,23 @@ def dashboard_data(
         }
     )
 
-    # Duplicidades somente desta concessionária
-    total_duplicidades = sum(
-        1
+    duplicidades = [
+        evento
         for evento in eventos_todos
-        if evento.anomalia == "duplicidade"
-    )
+        if evento.processado == 1 and evento.anomalia == "duplicidade"
+    ]
+    total_duplicidades = len(duplicidades)
 
-    # Valor gerado somente por passagens normais
+    # Uma passagem em análise ainda não foi validada para cobrança.
     total_gerado = sum(
         evento.valor
         for evento in eventos_todos
-        if evento.anomalia is None
+        if evento.processado == 1 and evento.anomalia is None
     )
 
     total_passagens = len(eventos_todos)
-
-    # Últimas duplicidades desta concessionária
-    duplicidades_recentes = [
-        evento
-        for evento in eventos_todos
-        if evento.anomalia == "duplicidade"
-    ][:5]
-
-    # ======================================
-    # ÚLTIMA PASSAGEM NORMAL
-    # ======================================
-
-    ultimo_evento_ok = next(
-
-        (
-            evento
-
-            for evento
-            in eventos
-
-            if evento.anomalia
-            is None
-        ),
-
-        None
-
-    )
-
-
-    ultimo_evento = (
-
-        ultimo_evento_ok
-
-        if ultimo_evento_ok
-
-        else (
-            eventos[0]
-            if eventos
-            else None
-        )
-
-    )
-
+    duplicidades_recentes = duplicidades[:5]
+    ultimo_evento = eventos[0] if eventos else None
 
     # ======================================
     # MONITORAMENTO
@@ -2547,6 +2507,7 @@ def dashboard_data(
 
 
         "ultima_passagem": {
+            "processado": ultimo_evento.processado if ultimo_evento else 0,
 
             "id_veiculo": (
 
@@ -2630,6 +2591,9 @@ def dashboard_data(
 
                 "valor":
                     evento.valor,
+
+                "processado":
+                    evento.processado,
 
                 "anomalia":
                     evento.anomalia
@@ -2745,7 +2709,8 @@ def exportar_csv(
     eventos = (
         consulta_eventos
         .order_by(
-            models.EventoPassagem.id.desc()
+            models.EventoPassagem.timestamp_evento.desc(),
+            models.EventoPassagem.id.desc(),
         )
         .all()
     )
@@ -2760,8 +2725,7 @@ def exportar_csv(
         eventos = [
             evento
             for evento in eventos
-            if evento.anomalia
-            == "duplicidade"
+            if evento.processado == 1 and evento.anomalia == "duplicidade"
         ]
 
 
@@ -2770,7 +2734,7 @@ def exportar_csv(
         eventos = [
             evento
             for evento in eventos
-            if evento.anomalia is None
+            if evento.processado == 1 and evento.anomalia is None
         ]
 
 
@@ -2798,11 +2762,12 @@ def exportar_csv(
 
     for evento in eventos:
 
-        status = (
-            "OK"
-            if evento.anomalia is None
-            else evento.anomalia.replace("_", " ").title()
-        )
+        if evento.processado != 1:
+            status = "Processando"
+        elif evento.anomalia is None:
+            status = "OK"
+        else:
+            status = evento.anomalia.replace("_", " ").title()
 
         concessionaria = (
             evento.ponto_captura.concessionaria.nome
