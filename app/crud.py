@@ -278,7 +278,6 @@ def inicializar_usuarios_concessionarias(db: Session, registros: list[dict]):
                 senha_hash=gerar_hash_senha(senha),
                 concessionaria_ref_id=concessionaria.id,
                 ativo=1,
-                criado_em=datetime.now().isoformat(timespec="seconds"),
             ))
         usuarios_processados += 1
 
@@ -601,9 +600,6 @@ def criar_cobranca(
         veiculo_id=veiculo.id,
         valor=evento.valor,
         status="pendente",
-        timestamp_criacao=datetime.now().isoformat(
-            timespec="seconds"
-        )
     )
 
     db.add(db_cobranca)

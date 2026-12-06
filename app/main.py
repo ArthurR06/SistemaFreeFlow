@@ -16,7 +16,7 @@ import io
 import qrcode
 import secrets
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from time import perf_counter
 from zoneinfo import ZoneInfo
 from urllib.parse import urlencode
@@ -345,18 +345,18 @@ def filtrar_consulta_por_periodo(
     data_inicial: str | None,
     data_final: str | None,
 ):
-    # A coluna é DateTime; comparar com strings ISO pode excluir registros
-    # exatamente à meia-noite no SQLite (espaço vs. separador "T").
+    # As datas da interface seguem o dia civil de Brasília.
     if data_inicial:
-        inicio = datetime.strptime(data_inicial, "%Y-%m-%d")
+        inicio = datetime.combine(
+            date.fromisoformat(data_inicial), time.min, FUSO_HORARIO_BRASILIA
+        ).astimezone(timezone.utc)
         consulta = consulta.filter(coluna_timestamp >= inicio)
 
     if data_final:
-        dia_seguinte = (
-            datetime.strptime(data_final, "%Y-%m-%d").date()
-            + timedelta(days=1)
-        )
-        limite_exclusivo = datetime.combine(dia_seguinte, datetime.min.time())
+        dia_seguinte = date.fromisoformat(data_final) + timedelta(days=1)
+        limite_exclusivo = datetime.combine(
+            dia_seguinte, time.min, FUSO_HORARIO_BRASILIA
+        ).astimezone(timezone.utc)
         consulta = consulta.filter(coluna_timestamp < limite_exclusivo)
 
     return consulta
@@ -714,12 +714,6 @@ def criar_evento(
                 veiculo_id=veiculo.id,
                 valor=novo_evento.valor,
                 status="pendente",
-                timestamp_criacao=(
-                    datetime.now()
-                    .isoformat(
-                        timespec="seconds"
-                    )
-                )
             )
 
 
