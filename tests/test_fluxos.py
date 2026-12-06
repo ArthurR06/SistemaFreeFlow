@@ -1,3 +1,4 @@
+import csv
 import os
 import socket
 import tempfile
@@ -264,6 +265,74 @@ class FluxosFreeFlowTest(unittest.TestCase):
         self.assertEqual(associados, esperados)
         self.assertEqual(proprietario_extra.nome, "Cliente Demo 11")
         self.assertEqual(proprietario_extra.cpf, "10000000011")
+
+    def test_analitico_e_csv_ordenam_pela_captura_e_distinguem_eventos_em_analise(self):
+        pendente = "CAPTURA-EM-ANALISE"
+        normal = "CAPTURA-NORMAL"
+        duplicada = "CAPTURA-DUPLICADA"
+        atrasada = "CAPTURA-ANTERIOR"
+        dados = [
+            (pendente, 50, 0, None),
+            (normal, 45, 1, None),
+            (duplicada, 45, 1, "duplicidade"),
+            (atrasada, 40, 1, None),
+        ]
+        with SessionLocal() as db:
+            eventos = [
+                models.EventoPassagem(
+                    id_veiculo=identificador,
+                    faixa=1,
+                    ponto_captura_id=self.ponto_conectavia_id,
+                    timestamp_evento=datetime(2026, 7, 9, 16, 0, segundo, tzinfo=timezone.utc),
+                    valor=5.0,
+                    processado=processado,
+                    anomalia=anomalia,
+                )
+                for identificador, segundo, processado, anomalia in dados
+            ]
+            db.add_all(eventos)
+            db.commit()
+            ids_eventos = [evento.id for evento in eventos]
+        filtros = {"data_inicial": "2026-07-09", "data_final": "2026-07-09"}
+        try:
+            with requests.Session() as sessao:
+                login = sessao.post(
+                    f"{self.base_url}/admin/login",
+                    data={"usuario": "ConectaVia", "senha": "senha-teste-conectavia"},
+                    allow_redirects=False,
+                    timeout=5,
+                )
+                self.assertEqual(login.status_code, 303)
+
+                painel = sessao.get(f"{self.base_url}/dashboard-data", params=filtros, timeout=5)
+                self.assertEqual(painel.status_code, 200)
+                resumo = painel.json()
+                ordem_esperada = [pendente, duplicada, normal, atrasada]
+                self.assertEqual([item["id_veiculo"] for item in resumo["eventos"]], ordem_esperada)
+                self.assertEqual([item["processado"] for item in resumo["eventos"]], [0, 1, 1, 1])
+                self.assertEqual(resumo["ultima_passagem"]["id_veiculo"], pendente)
+                self.assertEqual(resumo["ultima_passagem"]["processado"], 0)
+                self.assertEqual(resumo["valor_a_receber_corrigido"], 10.0)
+                self.assertEqual(resumo["total_duplicidades"], 1)
+
+                todos = sessao.get(f"{self.base_url}/exportar-csv", params=filtros, timeout=5)
+                self.assertEqual(todos.status_code, 200)
+                linhas = list(csv.DictReader(todos.text.splitlines()))
+                self.assertEqual([linha["Veículo"] for linha in linhas], ordem_esperada)
+                self.assertEqual([linha["Status"] for linha in linhas], ["Processando", "Duplicidade", "OK", "OK"])
+
+                somente_ok = sessao.get(
+                    f"{self.base_url}/exportar-csv", params={**filtros, "anomalia": "ok"}, timeout=5
+                )
+                self.assertEqual(somente_ok.status_code, 200)
+                linhas_ok = list(csv.DictReader(somente_ok.text.splitlines()))
+                self.assertEqual([linha["Veículo"] for linha in linhas_ok], [normal, atrasada])
+        finally:
+            with SessionLocal() as db:
+                db.query(models.EventoPassagem).filter(
+                    models.EventoPassagem.id.in_(ids_eventos)
+                ).delete(synchronize_session=False)
+                db.commit()
 
     def test_ia_classifica_duplicidade_e_bloqueia_cobranca(self):
         with SessionLocal() as db:
